@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-night-950: #0a0c22;
+  --color-night-900: #10133a;
+  --color-night-800: #191d4b;
+  --color-night-700: #272c63;
+  --color-gold-200: #f6e7bf;
+  --color-gold-300: #ecd296;
+  --color-gold-400: #dcb866;
+  --color-gold-500: #c39a45;
+  --color-ink: #ecebf7;
+  --color-mute: #a9a8c9;
+  --font-serif: 'Hiragino Mincho ProN', 'Yu Mincho', 'YuMincho', 'Noto Serif JP', 'Noto Serif CJK JP', serif;
+  --font-sans: 'Hiragino Sans', 'Yu Gothic', 'Noto Sans JP', 'Noto Sans CJK JP', system-ui, sans-serif;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  line-height: 1.75;
+  background:
+    radial-gradient(circle at 15% 0%, rgb(86 72 170 / 0.35), transparent 45%),
+    radial-gradient(circle at 90% 10%, rgb(195 154 69 / 0.14), transparent 40%),
+    var(--color-night-950);
+  background-attachment: fixed;
+}
+
+/* 夜空の星。装飾なので本文の可読性を邪魔しない濃さにとどめる */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1px 1px at 12% 22%, rgb(255 255 255 / 0.7), transparent),
+    radial-gradient(1px 1px at 38% 71%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(1.5px 1.5px at 63% 14%, rgb(246 231 191 / 0.7), transparent),
+    radial-gradient(1px 1px at 81% 56%, rgb(255 255 255 / 0.5), transparent),
+    radial-gradient(1px 1px at 92% 83%, rgb(255 255 255 / 0.6), transparent),
+    radial-gradient(1.5px 1.5px at 25% 90%, rgb(246 231 191 / 0.5), transparent),
+    radial-gradient(1px 1px at 52% 40%, rgb(255 255 255 / 0.4), transparent);
+  z-index: -1;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-gold-500/25 bg-night-900/75 p-5 shadow-lg shadow-black/30 backdrop-blur sm:p-6;
+  }
+  .heading {
+    @apply font-serif text-xl font-semibold tracking-wide text-gold-300;
+  }
+  .btn-primary,
+  .btn-ghost {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-300 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-linear-to-b from-gold-300 to-gold-500 text-night-950 hover:from-gold-200 hover:to-gold-400;
+  }
+  .btn-ghost {
+    @apply border border-gold-400/40 text-gold-300 hover:bg-gold-400/10;
+  }
+  .field {
+    @apply w-full rounded-lg border border-white/15 bg-night-800 px-3 py-2 text-ink focus:border-gold-400 focus:outline-none disabled:opacity-50;
+  }
+  .label {
+    @apply mb-1 block text-sm font-medium text-gold-200;
+  }
+  .hint {
+    @apply text-xs text-mute;
+  }
+}
