@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { validateInput } from '../../core/chart'
-import { describePerson, personQuery, personToInput, usePerson } from '../../lib/person'
+import { describePerson, personQuery, usePerson, validatePerson } from '../../lib/person'
 import { removeProfile, useProfiles } from '../../lib/storage'
 import { PersonFields } from './PersonFields'
 import { draftFromPerson, personFromDraft } from './personDraft'
@@ -28,7 +27,7 @@ export function HomePage() {
       setError('生年月日を選んでください')
       return
     }
-    const invalid = validateInput(personToInput(person))
+    const invalid = validatePerson(person)
     if (invalid) {
       setError(invalid)
       return

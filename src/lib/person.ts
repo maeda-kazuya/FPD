@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router'
 import { validateInput } from '../core/chart'
 import type { BirthInput, Gender } from '../core/types'
 import { prefectureByCode } from '../data/prefectures'
+import { toIso, todayJst } from './date'
 
 /** 鑑定する人。URL クエリと localStorage にこの形で持つ */
 export interface Person {
@@ -44,7 +45,15 @@ export function readPerson(params: URLSearchParams, suffix = ''): Person | null 
   const gender = params.get('g' + suffix)
   if (gender === 'm' || gender === 'f') person.gender = gender
   if (params.get('z' + suffix) === '0') person.midnight = true
-  return validateInput(personToInput(person)) ? null : person
+  return validatePerson(person) ? null : person
+}
+
+/** 入力の検証。計算エンジンの範囲に加え、生年月日が今日（日本時間）より後でないかを見る */
+export function validatePerson(person: Person): string | null {
+  const invalid = validateInput(personToInput(person))
+  if (invalid) return invalid
+  if (person.date > toIso(todayJst())) return '未来の日付は選べません'
+  return null
 }
 
 export function writePerson(params: URLSearchParams, person: Person, suffix = ''): URLSearchParams {

@@ -1,12 +1,15 @@
 import { useId } from 'react'
-import { MAX_YEAR, MIN_YEAR } from '../../core/chart'
+import { MIN_YEAR } from '../../core/chart'
 import { PREFECTURES } from '../../data/prefectures'
+import { todayJst } from '../../lib/date'
 import { describePerson } from '../../lib/person'
 import { useProfiles } from '../../lib/storage'
 import { draftFromPerson } from './personDraft'
 import type { PersonDraft } from './personDraft'
 
-const YEARS = Array.from({ length: MAX_YEAR - MIN_YEAR + 1 }, (_, i) => MAX_YEAR - i)
+// 生年月日なので、選べるのは今年（日本時間）まで
+const THIS_YEAR = todayJst().year
+const YEARS = Array.from({ length: THIS_YEAR - MIN_YEAR + 1 }, (_, i) => THIS_YEAR - i)
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
 
 const daysIn = (year: string, month: string) =>

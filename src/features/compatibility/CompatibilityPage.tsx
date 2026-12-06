@@ -13,12 +13,12 @@ import {
 } from '../../content/compatibility'
 import { DAY_MASTERS } from '../../content/dayMaster'
 import { TEN_GOD_TEXTS } from '../../content/tenGods'
-import { buildChart, validateInput } from '../../core/chart'
+import { buildChart } from '../../core/chart'
 import { compatibilityOf } from '../../core/compatibility'
 import type { CompatibilityItem } from '../../core/compatibility'
 import { STEMS, TEN_GODS } from '../../core/constants'
 import type { Chart } from '../../core/types'
-import { describePerson, personToInput, usePerson, writePerson } from '../../lib/person'
+import { describePerson, personToInput, usePerson, validatePerson, writePerson } from '../../lib/person'
 import type { Person } from '../../lib/person'
 import { drawCompatibilityCard } from '../../lib/shareImage'
 import { PillarTable } from '../chart/PillarTable'
@@ -81,7 +81,7 @@ export function CompatibilityPage() {
         setError(`${label}の生年月日を選んでください`)
         return
       }
-      const invalid = validateInput(personToInput(person))
+      const invalid = validatePerson(person)
       if (invalid) {
         setError(`${label}：${invalid}`)
         return
