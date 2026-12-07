@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation } from 'react-router'
 const NAV = [
   { to: '/chart', label: '命式' },
   { to: '/fortune', label: '運勢' },
+  { to: '/life', label: '人生' },
   { to: '/compatibility', label: '相性' },
   { to: '/about', label: '解説' },
 ]
@@ -23,13 +24,13 @@ export function Layout() {
           <span className="font-serif text-2xl font-semibold tracking-widest text-gold-300">四柱暦</span>
           <span className="text-xs text-mute group-hover:text-gold-200">しちゅうごよみ</span>
         </NavLink>
-        <nav aria-label="メインメニュー" className="flex gap-1 text-sm">
+        <nav aria-label="メインメニュー" className="flex flex-wrap gap-0.5 text-sm sm:gap-1">
           {NAV.map((item) => (
             <NavLink
               key={item.to}
               to={{ pathname: item.to, search }}
               className={({ isActive }) =>
-                `rounded-full px-3.5 py-1.5 transition ${
+                `rounded-full px-3 py-1.5 transition sm:px-3.5 ${
                   isActive ? 'bg-gold-400/20 text-gold-200' : 'text-mute hover:text-gold-200'
                 }`
               }

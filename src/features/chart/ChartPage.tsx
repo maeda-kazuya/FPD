@@ -1,22 +1,31 @@
 import { useMemo } from 'react'
 import { Link, useLocation } from 'react-router'
-import { NeedPerson } from '../../components/NeedPerson'
+import { EvidenceList } from '../../components/Evidence'
 import { StemChar } from '../../components/Kanshi'
+import { NeedPerson } from '../../components/NeedPerson'
+import { Radar } from '../../components/Radar'
 import { DAY_MASTERS } from '../../content/dayMaster'
+import { DAY_PILLARS } from '../../content/dayPillars'
 import { ELEMENT_TEXTS, STRENGTH_TEXTS } from '../../content/elements'
-import { TEN_GOD_TEXTS } from '../../content/tenGods'
-import { STAGE_TEXTS } from '../../content/twelveStages'
-import { buildChart } from '../../core/chart'
-import { BRANCHES, ELEMENTS, STEMS, STEM_READINGS, TEN_GODS, TWELVE_STAGES, pillarName } from '../../core/constants'
-import { elementExtremes } from '../../core/elements'
+import { GOD_GROUP_TEXTS } from '../../content/godBalance'
+import { INTERACTION_LABELS, interactionText } from '../../content/interactions'
+import { PATTERN_TEXTS } from '../../content/patterns'
+import { READING_RULES, THEME_LABELS, keywordsOf } from '../../content/reading'
+import { SHINSATSU_TEXTS } from '../../content/shinsatsu'
+import { ROLE_DESCRIPTIONS, YOJIN_TEXTS } from '../../content/yojin'
+import { GOD_GROUPS, PATTERN_NAMES, PILLAR_LABELS, elementGroup } from '../../core/analysis'
+import type { Analysis } from '../../core/analysis'
+import { BRANCHES, ELEMENTS, STEMS, STEM_READINGS, pillarIndex, pillarName } from '../../core/constants'
+import { elementExtremes, elementShares } from '../../core/elements'
+import { THEMES, composeReading } from '../../core/reading'
 import type { Chart } from '../../core/types'
 import { jstDate } from '../../lib/date'
-import { describePerson, personToInput, usePerson } from '../../lib/person'
+import { describePerson, usePerson } from '../../lib/person'
 import { drawChartCard } from '../../lib/shareImage'
 import { addProfile, isSaved, useProfiles } from '../../lib/storage'
+import { useAnalysis } from '../../lib/useAnalysis'
 import { ShareBar } from '../share/ShareBar'
 import { DaiunTimeline } from './DaiunTimeline'
-import { ElementRadar } from './ElementRadar'
 import { PillarTable } from './PillarTable'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -54,19 +63,260 @@ function TimeNotes({ chart }: { chart: Chart }) {
   )
 }
 
+function Interactions({ analysis }: { analysis: Analysis }) {
+  const items = [...analysis.interactions].sort((a, b) => Number(b.adjacent) - Number(a.adjacent))
+  if (items.length === 0) {
+    return <p className="mt-4 text-sm text-mute">命式の柱どうしに、目立った合・冲はありません。それぞれの領域が独立して働く、素直な命式です。</p>
+  }
+  return (
+    <div className="mt-5">
+      <h3 className="text-sm font-semibold text-gold-300">柱どうしの関係（合・冲）</h3>
+      <ul className="mt-2 space-y-2 text-sm">
+        {items.map(({ pair: [a, b], kind, adjacent }) => (
+          <li key={`${a}-${b}-${kind}`} className="rounded-xl bg-white/[0.04] p-3">
+            <span className="mr-2 inline-block rounded-full border border-gold-400/40 px-2 py-0.5 text-xs text-gold-200">
+              {PILLAR_LABELS[a]} × {PILLAR_LABELS[b]}・{INTERACTION_LABELS[kind]}
+            </span>
+            {!adjacent && <span className="text-xs text-mute">（離れた柱なので影響は穏やか）</span>}
+            <p className="mt-1">{interactionText(kind, a, b)}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function Readings({ analysis }: { analysis: Analysis }) {
+  const reading = useMemo(() => composeReading(analysis, READING_RULES), [analysis])
+  const themes = THEMES.filter((theme) => reading[theme].length > 0)
+  return (
+    <section className="card">
+      <h2 className="heading mb-2">テーマ別の鑑定</h2>
+      <p className="text-sm text-mute">命式の複数の要素を組み合わせて読んでいます。各段落の「根拠を見る」で、命式のどこからそう読んだかを確認できます。</p>
+      <nav aria-label="鑑定の目次" className="mt-4 flex flex-wrap gap-2">
+        {themes.map((theme) => (
+          <a
+            key={theme}
+            href={`#theme-${theme}`}
+            onClick={(e) => {
+              e.preventDefault()
+              document.getElementById(`theme-${theme}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }}
+            className="rounded-full border border-white/15 px-3 py-1 text-sm text-ink hover:border-gold-400/60 hover:text-gold-200"
+          >
+            {THEME_LABELS[theme].title}
+          </a>
+        ))}
+      </nav>
+      <div className="mt-6 space-y-8">
+        {themes.map((theme) => (
+          <article key={theme} id={`theme-${theme}`} className="scroll-mt-20">
+            <h3 className="font-serif text-xl text-gold-200">{THEME_LABELS[theme].title}</h3>
+            <p className="text-xs text-mute">{THEME_LABELS[theme].lead}</p>
+            <div className="mt-3 space-y-4 text-sm leading-relaxed sm:text-[15px]">
+              {reading[theme].map((p) => (
+                <div key={p.id}>
+                  <p>{p.text}</p>
+                  <EvidenceList items={p.evidence} />
+                </div>
+              ))}
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function Talents({ analysis }: { analysis: Analysis }) {
+  const { chart, godBalance, pattern } = analysis
+  const { strongest, weakest } = elementExtremes(chart.elements)
+  const strength = STRENGTH_TEXTS[chart.strength]
+  const patternText = PATTERN_TEXTS[pattern.kind]
+  const dominant = GOD_GROUP_TEXTS[godBalance.dominant]
+  const weak = GOD_GROUP_TEXTS[godBalance.weakest]
+  return (
+    <section className="card">
+      <h2 className="heading mb-4">資質と五行のバランス</h2>
+      <div className="grid gap-6 md:grid-cols-2">
+        <figure>
+          <figcaption className="mb-2 text-center text-sm text-gold-300">資質の 5 軸（通変星のグループ）</figcaption>
+          <Radar labels={GOD_GROUPS} shares={godBalance.shares} title="資質の 5 軸" />
+          <p className="mt-2 text-center text-xs text-mute">
+            {GOD_GROUPS.map((g, i) => `${g}＝${GOD_GROUP_TEXTS[i].trait}`).join('／')}
+          </p>
+        </figure>
+        <figure>
+          <figcaption className="mb-2 text-center text-sm text-gold-300">五行のバランス</figcaption>
+          <Radar
+            labels={ELEMENTS}
+            shares={elementShares(chart.elements)}
+            colors={ELEMENTS.map((_, i) => ELEMENT_TEXTS[i].color)}
+            title="五行のバランス"
+          />
+          <p className="mt-2 text-center text-xs text-mute">
+            {strength.label}・日主を支える気 {Math.round(chart.supportRatio * 100)}%
+          </p>
+        </figure>
+      </div>
+      <div className="mt-6 grid gap-4 text-sm sm:text-[15px] md:grid-cols-2">
+        <div className="rounded-xl bg-white/[0.04] p-4">
+          <h3 className="font-serif text-lg text-gold-200">
+            いちばん強い資質：{GOD_GROUPS[godBalance.dominant]}
+            <span className="ml-2 text-xs text-mute">{dominant.trait}</span>
+          </h3>
+          <p className="mt-1">{dominant.strong}</p>
+        </div>
+        <div className="rounded-xl bg-white/[0.04] p-4">
+          <h3 className="font-serif text-lg text-gold-200">
+            控えめな資質：{GOD_GROUPS[godBalance.weakest]}
+            <span className="ml-2 text-xs text-mute">{weak.trait}</span>
+          </h3>
+          <p className="mt-1">{weak.weak}</p>
+        </div>
+        <div className="rounded-xl bg-white/[0.04] p-4">
+          <h3 className="font-serif text-lg" style={{ color: ELEMENT_TEXTS[strongest].color }}>
+            多い五行：{ELEMENTS[strongest]}
+            <span className="ml-2 text-xs text-mute">{ELEMENT_TEXTS[strongest].meaning}</span>
+          </h3>
+          <p className="mt-1">{ELEMENT_TEXTS[strongest].excess}</p>
+        </div>
+        <div className="rounded-xl bg-white/[0.04] p-4">
+          <h3 className="font-serif text-lg" style={{ color: ELEMENT_TEXTS[weakest].color }}>
+            少ない五行：{ELEMENTS[weakest]}
+            <span className="ml-2 text-xs text-mute">{ELEMENT_TEXTS[weakest].meaning}</span>
+          </h3>
+          <p className="mt-1">{ELEMENT_TEXTS[weakest].lack}</p>
+        </div>
+      </div>
+
+      <div className="mt-6 text-sm sm:text-[15px]">
+        <h3 className="font-serif text-xl text-gold-200">
+          格局：{PATTERN_NAMES[pattern.kind]}
+          <span className="ml-2 text-xs text-mute">生き方のテーマ「{patternText.theme}」</span>
+        </h3>
+        <p className="mt-2">{patternText.life}</p>
+        <p className="mt-2">
+          <span className="text-gold-300">向いている分野：</span>
+          {patternText.jobs.join('、')}
+        </p>
+        <p className="mt-2">
+          <span className="text-gold-300">伸ばし方：</span>
+          {patternText.grow}
+        </p>
+        <EvidenceList items={pattern.evidence} label="格局の判定根拠" />
+      </div>
+    </section>
+  )
+}
+
+function Yojin({ analysis }: { analysis: Analysis }) {
+  const { yojin, chart } = analysis
+  const useful = YOJIN_TEXTS[yojin.useful]
+  const order = [0, 1, 2, 3, 4].sort((a, b) => yojin.scores[b] - yojin.scores[a])
+  return (
+    <section className="card">
+      <h2 className="heading mb-2">用神と開運</h2>
+      <p className="text-sm text-mute">命式の偏りを整えてくれる五行（用神）を、日主の強さと生まれた季節から判定しています。</p>
+      <ol className="mt-4 grid grid-cols-5 gap-1.5 sm:gap-2">
+        {order.map((e) => (
+          <li
+            key={e}
+            className={`rounded-xl border px-1 py-2 text-center sm:p-3 ${
+              e === yojin.useful ? 'border-gold-400 bg-gold-400/15' : e === yojin.harmful ? 'border-white/20 bg-white/[0.02]' : 'border-white/10 bg-white/[0.03]'
+            }`}
+          >
+            <div className="text-[11px] text-mute sm:text-xs">{yojin.roles[e]}</div>
+            <div className="font-serif text-2xl sm:text-3xl" style={{ color: ELEMENT_TEXTS[e].color }}>
+              {ELEMENTS[e]}
+            </div>
+            <div className="text-[11px] text-mute">{GOD_GROUPS[elementGroup(chart.dayStem, e)]}</div>
+          </li>
+        ))}
+      </ol>
+      <div className="mt-5 grid gap-4 text-sm sm:text-[15px] md:grid-cols-2">
+        <div className="rounded-xl bg-white/[0.04] p-4">
+          <h3 className="font-serif text-lg text-gold-200">用神「{ELEMENTS[yojin.useful]}」を取り入れる</h3>
+          <p className="mt-1 text-xs text-mute">{ROLE_DESCRIPTIONS.用神}</p>
+          <p className="mt-2">
+            <span className="text-gold-300">行動：</span>
+            {useful.actions}
+          </p>
+          <p className="mt-1">
+            <span className="text-gold-300">伸びる分野：</span>
+            {useful.fields}
+          </p>
+          <p className="mt-1">
+            <span className="text-gold-300">色・方角：</span>
+            {ELEMENT_TEXTS[yojin.useful].colorName}、{ELEMENT_TEXTS[yojin.useful].direction}／{ELEMENT_TEXTS[yojin.useful].items}
+          </p>
+        </div>
+        <div className="rounded-xl bg-white/[0.04] p-4">
+          <h3 className="font-serif text-lg text-gold-200">忌神「{ELEMENTS[yojin.harmful]}」に気をつける</h3>
+          <p className="mt-1 text-xs text-mute">{ROLE_DESCRIPTIONS.忌神}</p>
+          <p className="mt-2">
+            <span className="text-gold-300">避けたい状況：</span>
+            {YOJIN_TEXTS[yojin.harmful].avoid}
+          </p>
+          {yojin.climate !== null && (
+            <p className="mt-2">
+              <span className="text-gold-300">季節の調整：</span>
+              {chart.pillars.month.branch >= 5 && chart.pillars.month.branch <= 7 ? '夏' : '冬'}生まれのため、「{ELEMENTS[yojin.climate]}」で気候を整えることも大切です。
+            </p>
+          )}
+        </div>
+      </div>
+      <EvidenceList items={yojin.evidence} label="用神の判定根拠" />
+    </section>
+  )
+}
+
+function Shinsatsu({ analysis }: { analysis: Analysis }) {
+  if (analysis.shinsatsu.length === 0) return null
+  return (
+    <section className="card">
+      <h2 className="heading mb-2">命式にある星（神殺）</h2>
+      <p className="text-sm text-mute">干支の組み合わせから出る補助の星です。出ている柱によって、どの領域で働くかが変わります。</p>
+      <ul className="mt-4 grid gap-3 text-sm sm:text-[15px] md:grid-cols-2">
+        {analysis.shinsatsu.map(({ kind, pillars }) => {
+          const text = SHINSATSU_TEXTS[kind]
+          return (
+            <li key={kind} className="rounded-xl bg-white/[0.04] p-4">
+              <h3 className="font-serif text-lg text-gold-200">
+                {text.name}
+                <span className="ml-2 text-xs text-mute">
+                  {text.reading}・{text.tone === 'good' ? '吉星' : text.tone === 'caution' ? '注意の星' : '吉凶両面'}
+                </span>
+              </h3>
+              <p className="mt-1">{text.meaning}</p>
+              <ul className="mt-2 space-y-1 text-mute">
+                {pillars.map((key) => (
+                  <li key={key}>
+                    <span className="text-gold-300">{PILLAR_LABELS[key]}：</span>
+                    {text.where[key] ?? ''}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
 export function ChartPage() {
   const person = usePerson()
   const { search } = useLocation()
   const profiles = useProfiles()
-  const chart = useMemo(() => (person ? buildChart(personToInput(person)) : null), [person])
+  const analysis = useAnalysis(person)
+  const keywords = useMemo(() => (analysis ? keywordsOf(analysis) : []), [analysis])
 
-  if (!person || !chart) return <NeedPerson what="命式" />
+  if (!person || !analysis) return <NeedPerson what="命式" />
 
+  const { chart } = analysis
   const master = DAY_MASTERS[chart.dayStem]
-  const centerGod = chart.pillars.month.branchGod
-  const dayStage = chart.pillars.day.stage
-  const { strongest, weakest } = elementExtremes(chart.elements)
-  const strength = STRENGTH_TEXTS[chart.strength]
+  const dayPillar = DAY_PILLARS[pillarIndex(chart.pillars.day)]
   const saved = isSaved(profiles, person)
   const born = jstDate(chart.time.utcMs)
 
@@ -81,16 +331,30 @@ export function ChartPage() {
           <StemChar stem={chart.dayStem} className="font-serif text-7xl leading-none" />
           <div>
             <h1 className="font-serif text-2xl font-semibold text-gold-200 sm:text-3xl">
-              日干「{STEMS[chart.dayStem]}」— {master.symbol}の人
+              日柱「{pillarName(chart.pillars.day)}」— {dayPillar.catchphrase}
             </h1>
             <p className="text-sm text-mute">
-              {STEM_READINGS[chart.dayStem]}／{master.catchphrase}
+              日干 {STEMS[chart.dayStem]}（{STEM_READINGS[chart.dayStem]}）・{master.symbol}の人
             </p>
           </div>
         </div>
+        <div className="mt-5">
+          <h2 className="text-xs font-semibold tracking-wider text-gold-300">あなたを表す 3 つのキーワード</h2>
+          <ul className="mt-2 grid gap-2 sm:grid-cols-3">
+            {keywords.map((k) => (
+              <li key={k.word} className="rounded-xl border border-gold-400/30 bg-gold-400/[0.07] px-3 py-2">
+                <div className="font-serif text-lg text-gold-200">{k.word}</div>
+                <div className="text-xs text-mute">{k.source}から</div>
+              </li>
+            ))}
+          </ul>
+        </div>
         <div className="mt-5 flex flex-wrap gap-2">
           <Link to={{ pathname: '/fortune', search }} className="btn-primary">
-            今日の運勢を見る
+            今日の運勢
+          </Link>
+          <Link to={{ pathname: '/life', search }} className="btn-ghost">
+            人生の運気グラフ
           </Link>
           <Link to={{ pathname: '/compatibility', search }} className="btn-ghost">
             相性を占う
@@ -106,118 +370,37 @@ export function ChartPage() {
 
       <section className="card">
         <h2 className="heading mb-4">命式</h2>
-        <PillarTable chart={chart} />
+        <PillarTable chart={chart} shinsatsu={analysis.shinsatsu} />
         <p className="mt-4 text-sm">
           <span className="text-mute">空亡（天中殺）：</span>
-          <span className="font-serif text-lg text-gold-200">
-            {chart.voidBranches.map((b) => BRANCHES[b]).join('・')}
-          </span>
+          <span className="font-serif text-lg text-gold-200">{chart.voidBranches.map((b) => BRANCHES[b]).join('・')}</span>
         </p>
+        <Interactions analysis={analysis} />
         <TimeNotes chart={chart} />
       </section>
 
-      <section className="card">
-        <h2 className="heading mb-4">性格と才能</h2>
-        <div className="space-y-5 text-sm sm:text-[15px]">
-          <div>
-            <h3 className="font-serif text-lg text-gold-200">
-              本質：{STEMS[chart.dayStem]}（{master.symbol}）
-            </h3>
-            <p className="mt-1">{master.personality}</p>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl bg-white/[0.04] p-3">
-                <h4 className="text-xs font-semibold text-gold-300">強み</h4>
-                <ul className="mt-1 list-inside list-disc">
-                  {master.strengths.map((text) => (
-                    <li key={text}>{text}</li>
-                  ))}
-                </ul>
-              </div>
-              <div className="rounded-xl bg-white/[0.04] p-3">
-                <h4 className="text-xs font-semibold text-gold-300">気をつけたいところ</h4>
-                <ul className="mt-1 list-inside list-disc">
-                  {master.cautions.map((text) => (
-                    <li key={text}>{text}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-          <div>
-            <h3 className="font-serif text-lg text-gold-200">
-              中心星：{TEN_GODS[centerGod]}
-              <span className="ml-2 text-xs text-mute">{TEN_GOD_TEXTS[centerGod].keyword}</span>
-            </h3>
-            <p className="mt-1">
-              月支の蔵干から出る、社会での顔を表す星です。{TEN_GOD_TEXTS[centerGod].nature}
-            </p>
-          </div>
-          <div>
-            <h3 className="font-serif text-lg text-gold-200">
-              日柱の十二運：{TWELVE_STAGES[dayStage]}
-              <span className="ml-2 text-xs text-mute">{STAGE_TEXTS[dayStage].image}のエネルギー</span>
-            </h3>
-            <p className="mt-1">{STAGE_TEXTS[dayStage].nature}</p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <h3 className="font-serif text-lg text-gold-200">仕事</h3>
-              <p className="mt-1">{master.work}</p>
-            </div>
-            <div>
-              <h3 className="font-serif text-lg text-gold-200">恋愛</h3>
-              <p className="mt-1">{master.love}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="card">
-        <h2 className="heading mb-4">五行バランス</h2>
-        <div className="grid items-center gap-6 sm:grid-cols-[280px_1fr]">
-          <ElementRadar scores={chart.elements} />
-          <div className="space-y-4 text-sm sm:text-[15px]">
-            <div>
-              <h3 className="font-serif text-lg text-gold-200">
-                {strength.label}
-                <span className="ml-2 text-xs text-mute">
-                  日主を支える気 {Math.round(chart.supportRatio * 100)}%
-                </span>
-              </h3>
-              <p className="mt-1">{strength.text}</p>
-            </div>
-            <div>
-              <h3 className="font-serif text-lg" style={{ color: ELEMENT_TEXTS[strongest].color }}>
-                多い五行：{ELEMENTS[strongest]}
-                <span className="ml-2 text-xs text-mute">{ELEMENT_TEXTS[strongest].meaning}</span>
-              </h3>
-              <p className="mt-1">{ELEMENT_TEXTS[strongest].excess}</p>
-            </div>
-            <div>
-              <h3 className="font-serif text-lg" style={{ color: ELEMENT_TEXTS[weakest].color }}>
-                少ない五行：{ELEMENTS[weakest]}
-                <span className="ml-2 text-xs text-mute">{ELEMENT_TEXTS[weakest].meaning}</span>
-              </h3>
-              <p className="mt-1">{ELEMENT_TEXTS[weakest].lack}</p>
-              <p className="mt-1 text-xs text-mute">
-                補うヒント：{ELEMENT_TEXTS[weakest].colorName}の色、{ELEMENT_TEXTS[weakest].direction}の方角、
-                {ELEMENT_TEXTS[weakest].items}
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
+      <Readings analysis={analysis} />
+      <Talents analysis={analysis} />
+      <Yojin analysis={analysis} />
+      <Shinsatsu analysis={analysis} />
 
       <section className="card">
         <h2 className="heading mb-3">大運（10 年ごとの運気）</h2>
-        <DaiunTimeline chart={chart} />
+        <DaiunTimeline analysis={analysis} />
       </section>
 
       <section className="card">
         <h2 className="heading mb-3">結果をシェア</h2>
         <ShareBar
-          text={`${person.name ? `${person.name} さん` : '私'}の日干は「${STEMS[chart.dayStem]}」、${master.symbol}の人でした。`}
-          draw={() => drawChartCard(chart, person.name)}
+          text={`${person.name ? `${person.name} さん` : '私'}の日柱は「${pillarName(chart.pillars.day)}」— ${dayPillar.catchphrase}。キーワードは ${keywords.map((k) => `#${k.word}`).join(' ')}`}
+          draw={() =>
+            drawChartCard(
+              chart,
+              person.name,
+              keywords.map((k) => k.word),
+              dayPillar.catchphrase,
+            )
+          }
           fileName={`shichu-${born.year}${pad(born.month)}${pad(born.day)}.png`}
         />
       </section>

@@ -16,6 +16,7 @@ import {
 } from '../constants'
 import { buildDaiun } from '../daiun'
 import { countElements, judgeStrength } from '../elements'
+import { analyze } from '../analysis'
 import { fortuneFor, periodRange, pillarsOn, starsOf } from '../fortune'
 import { branchRelations, isStemCombine, primaryBranchRelation } from '../relations'
 import { wallFromMs } from '../time'
@@ -146,7 +147,7 @@ describe('大運', () => {
 })
 
 describe('運勢', () => {
-  const chart = buildChart({ year: 1990, month: 5, day: 15, hour: 14, minute: 30, longitude: 139.69 })
+  const chart = analyze(buildChart({ year: 1990, month: 5, day: 15, hour: 14, minute: 30, longitude: 139.69, gender: 'f' }))
 
   it('対象日の干支を出す', () => {
     const p = pillarsOn({ year: 2024, month: 2, day: 10 })

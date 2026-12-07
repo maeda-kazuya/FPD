@@ -1,30 +1,40 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { EvidenceList } from '../../components/Evidence'
 import { NeedPerson } from '../../components/NeedPerson'
 import { PillarChars } from '../../components/Kanshi'
 import { ScoreBar, ScoreRing, Stars } from '../../components/Score'
 import { ELEMENT_TEXTS } from '../../content/elements'
 import {
   CATEGORY_LABELS,
+  DAIUN_OVERLAP_NOTES,
   PERIOD_LABELS,
   PERIOD_NAMES,
+  PURPOSES,
   RELATION_NOTES,
   STEM_COMBINE_NOTE,
   VOID_NOTE,
   overallHeadline,
+  yojinNote,
 } from '../../content/fortune'
 import { TEN_GOD_TEXTS } from '../../content/tenGods'
 import { STAGE_TEXTS } from '../../content/twelveStages'
-import { buildChart } from '../../core/chart'
-import { ELEMENTS, TEN_GODS, TWELVE_STAGES } from '../../core/constants'
+import type { Analysis } from '../../core/analysis'
+import { ELEMENTS, TEN_GODS, TWELVE_STAGES, pillarName, tenGod } from '../../core/constants'
 import { fortuneFor, periodRange } from '../../core/fortune'
-import type { DateParts, Period } from '../../core/fortune'
+import type { DateParts, Fortune, Period } from '../../core/fortune'
+import type { Purpose } from '../../core/luckyDays'
 import { DAY_MS } from '../../core/time'
-import type { Chart } from '../../core/types'
 import { addDays, fromIso, jstDate, sameDate, toIso, todayJst, weekdayOf } from '../../lib/date'
-import { personToInput, usePerson } from '../../lib/person'
+import { usePerson } from '../../lib/person'
+import { useAnalysis } from '../../lib/useAnalysis'
+import { CalendarView } from './CalendarView'
+import { LuckyDaysView } from './LuckyDaysView'
 
 const PERIODS: Period[] = ['day', 'month', 'year']
+type View = Period | 'calendar' | 'lucky'
+const VIEWS: View[] = ['day', 'month', 'year', 'calendar', 'lucky']
+const VIEW_NAMES: Record<View, string> = { ...PERIOD_NAMES, calendar: 'カレンダー', lucky: '吉日' }
 const MIN = { year: 1901, month: 1, day: 1 }
 const MAX = { year: 2099, month: 12, day: 31 }
 
@@ -49,7 +59,7 @@ function periodTitle(period: Period, date: DateParts): string {
 }
 
 /** その期間を含む前後の流れ（日は 7 日、月は 6 か月、年は 6 年） */
-function trend(chart: Chart, period: Period, date: DateParts) {
+function trend(analysis: Analysis, period: Period, date: DateParts) {
   const items: { date: DateParts; label: string }[] = []
   let cursor = date
   const count = period === 'day' ? 7 : 6
@@ -59,32 +69,136 @@ function trend(chart: Chart, period: Period, date: DateParts) {
     items.push({ date: cursor, label })
     cursor = shifted(period, cursor, 1)
   }
-  return items.map((item) => ({ ...item, fortune: fortuneFor(chart, period, item.date) }))
+  return items.map((item) => ({ ...item, fortune: fortuneFor(analysis, period, item.date) }))
+}
+
+/** 点数の内訳。基準 60 点からの加減を横棒で示す */
+function Factors({ fortune }: { fortune: Fortune }) {
+  const max = Math.max(8, ...fortune.factors.map((f) => Math.abs(f.delta)))
+  return (
+    <details className="group mt-5 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm">
+      <summary className="cursor-pointer list-none text-gold-300 [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true" className="mr-1 inline-block transition group-open:rotate-90">
+          ▸
+        </span>
+        なぜ {fortune.scores.overall} 点？（点数の内訳）
+      </summary>
+      <table className="mt-3 w-full text-left">
+        <caption className="sr-only">総合点の内訳</caption>
+        <tbody>
+          <tr className="text-mute">
+            <th scope="row" className="py-1 pr-2 font-normal">基準</th>
+            <td />
+            <td className="w-12 text-right tabular-nums">60</td>
+          </tr>
+          {fortune.factors.map((f) => (
+            <tr key={f.label}>
+              <th scope="row" className="py-1 pr-2 font-normal">{f.label}</th>
+              <td className="w-24 sm:w-40">
+                <div className="relative h-2" aria-hidden="true">
+                  <span className="absolute inset-y-0 left-1/2 w-px bg-white/25" />
+                  <span
+                    className={`absolute inset-y-0 rounded-sm ${f.delta >= 0 ? 'left-1/2 bg-gold-300' : 'right-1/2 bg-white/35'}`}
+                    style={{ width: `${(Math.abs(f.delta) / max) * 50}%` }}
+                  />
+                </div>
+              </td>
+              <td className={`w-12 text-right tabular-nums ${f.delta >= 0 ? 'text-gold-200' : 'text-mute'}`}>
+                {f.delta > 0 ? '+' : f.delta < 0 ? '−' : '±'}
+                {Math.abs(f.delta)}
+              </td>
+            </tr>
+          ))}
+          <tr className="border-t border-white/10">
+            <th scope="row" className="pt-2 pr-2">総合点</th>
+            <td />
+            <td className="pt-2 text-right font-serif text-gold-200 tabular-nums">{fortune.scores.overall}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="mt-2 text-xs text-mute">0〜100 点の範囲に収めています。仕事・恋愛・金運・健康は、同じ要素をテーマごとの重みで計算しています。</p>
+    </details>
+  )
 }
 
 export function FortunePage() {
   const person = usePerson()
   const [params, setParams] = useSearchParams()
-  const chart = useMemo(() => (person ? buildChart(personToInput(person)) : null), [person])
+  const analysis = useAnalysis(person)
 
   // 開いた時点の「今日」を基準にする（描画のたびに時計を読まない）
   const [today] = useState(todayJst)
-  const period: Period = PERIODS.find((p) => p === params.get('v')) ?? 'day'
+  const view: View = VIEWS.find((v) => v === params.get('v')) ?? 'day'
+  const period: Period = PERIODS.find((p) => p === view) ?? 'day'
+  const purpose: Purpose = PURPOSES.find((p) => p === params.get('pu')) ?? 'challenge'
   const on = params.get('on')
   const date = useMemo(() => fromIso(on) ?? today, [on, today])
 
-  const fortune = useMemo(() => (chart ? fortuneFor(chart, period, date) : null), [chart, period, date])
-  const upcoming = useMemo(() => (chart ? trend(chart, period, date) : []), [chart, period, date])
+  const fortune = useMemo(() => (analysis ? fortuneFor(analysis, period, date) : null), [analysis, period, date])
+  const upcoming = useMemo(() => (analysis && PERIODS.includes(view as Period) ? trend(analysis, period, date) : []), [analysis, view, period, date])
 
-  if (!person || !chart || !fortune) return <NeedPerson what="運勢" />
+  if (!person || !analysis || !fortune) return <NeedPerson what="運勢" />
 
-  const go = (nextPeriod: Period, nextDate: DateParts) => {
+  const update = (fn: (p: URLSearchParams) => void) => {
     const updated = new URLSearchParams(params)
-    if (nextPeriod === 'day') updated.delete('v')
-    else updated.set('v', nextPeriod)
-    if (sameDate(nextDate, today)) updated.delete('on')
-    else updated.set('on', toIso(nextDate))
+    fn(updated)
     setParams(updated, { replace: true })
+  }
+  const go = (nextView: View, nextDate: DateParts) =>
+    update((p) => {
+      if (nextView === 'day') p.delete('v')
+      else p.set('v', nextView)
+      if (sameDate(nextDate, today)) p.delete('on')
+      else p.set('on', toIso(nextDate))
+    })
+
+  const tabs = (
+    <div role="tablist" aria-label="運勢の種類" className="mt-3 flex flex-wrap gap-1 rounded-2xl border border-white/15 p-1 sm:inline-flex sm:rounded-full">
+      {VIEWS.map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="tab"
+          aria-selected={v === view}
+          className={`cursor-pointer rounded-full px-4 py-1.5 text-sm transition ${
+            v === view ? 'bg-gold-400/25 text-gold-200' : 'text-mute hover:text-gold-200'
+          }`}
+          onClick={() => go(v, v === 'lucky' ? today : date)}
+        >
+          {VIEW_NAMES[v]}
+        </button>
+      ))}
+    </div>
+  )
+  const heading = <p className="text-sm text-mute">{person.name ? `${person.name} さんの運勢` : 'あなたの運勢'}</p>
+
+  if (view === 'calendar') {
+    return (
+      <section className="card">
+        {heading}
+        {tabs}
+        <div className="mt-5">
+          <CalendarView analysis={analysis} month={date} today={today} onMonth={(m) => go('calendar', m)} onPick={(d) => go('day', d)} />
+        </div>
+      </section>
+    )
+  }
+  if (view === 'lucky') {
+    return (
+      <section className="card">
+        {heading}
+        {tabs}
+        <div className="mt-5">
+          <LuckyDaysView
+            analysis={analysis}
+            purpose={purpose}
+            from={today}
+            onPurpose={(p) => update((params) => (p === 'challenge' ? params.delete('pu') : params.set('pu', p)))}
+            onPick={(d) => go('day', d)}
+          />
+        </div>
+      </section>
+    )
   }
 
   const isCurrent = periodRange(period, date).startMs === periodRange(period, today).startMs
@@ -95,7 +209,10 @@ export function FortunePage() {
   const next = shifted(period, date, 1)
   const inRange = (d: DateParts) => toIso(d) >= toIso(MIN) && toIso(d) <= toIso(MAX)
 
+  const yojin = yojinNote(fortune.yojinValue, ELEMENTS[analysis.yojin.useful], ELEMENTS[analysis.yojin.harmful])
   const notes = [
+    fortune.daiunOverlap ? DAIUN_OVERLAP_NOTES[fortune.daiunOverlap] : null,
+    yojin ? { label: fortune.yojinValue > 0 ? '用神' : '忌神', text: yojin } : null,
     fortune.stemCombine ? STEM_COMBINE_NOTE : null,
     fortune.dayRelation ? RELATION_NOTES[fortune.dayRelation] : null,
     fortune.isVoid ? VOID_NOTE : null,
@@ -104,30 +221,15 @@ export function FortunePage() {
   return (
     <>
       <section className="card">
-        <p className="text-sm text-mute">{person.name ? `${person.name} さんの運勢` : 'あなたの運勢'}</p>
-        <div role="tablist" aria-label="運勢の期間" className="mt-3 inline-flex rounded-full border border-white/15 p-1">
-          {PERIODS.map((p) => (
-            <button
-              key={p}
-              type="button"
-              role="tab"
-              aria-selected={p === period}
-              className={`cursor-pointer rounded-full px-5 py-1.5 text-sm transition ${
-                p === period ? 'bg-gold-400/25 text-gold-200' : 'text-mute hover:text-gold-200'
-              }`}
-              onClick={() => go(p, date)}
-            >
-              {PERIOD_NAMES[p]}
-            </button>
-          ))}
-        </div>
+        {heading}
+        {tabs}
 
         <div className="mt-5 flex items-center justify-between gap-2">
           <button
             type="button"
             className="btn-ghost px-3"
             disabled={!inRange(previous)}
-            onClick={() => go(period, previous)}
+            onClick={() => go(view, previous)}
             aria-label="前へ"
           >
             ◀
@@ -141,7 +243,7 @@ export function FortunePage() {
                 <button
                   type="button"
                   className="ml-3 cursor-pointer text-xs text-gold-300 underline underline-offset-2"
-                  onClick={() => go(period, today)}
+                  onClick={() => go(view, today)}
                 >
                   {PERIOD_LABELS[period]}に戻る
                 </button>
@@ -152,7 +254,7 @@ export function FortunePage() {
             type="button"
             className="btn-ghost px-3"
             disabled={!inRange(next)}
-            onClick={() => go(period, next)}
+            onClick={() => go(view, next)}
             aria-label="次へ"
           >
             ▶
@@ -173,8 +275,24 @@ export function FortunePage() {
               {god.fortune.overview.replace('{期間}', when)}
               {STAGE_TEXTS[fortune.stage].tone}
             </p>
+            {fortune.daiunPillar && (
+              <p className="mt-2 text-xs text-mute">
+                この時期の大運：{pillarName(fortune.daiunPillar)}（「{TEN_GODS[tenGod(analysis.chart.dayStem, fortune.daiunPillar.stem)]}」の大運）の 10 年の中での{when === '今年' || when === 'この年' ? '1 年' : 'ひと月'}です。
+              </p>
+            )}
           </div>
         </div>
+
+        <Factors fortune={fortune} />
+        <EvidenceList
+          label="この期間の干支と命式の関係"
+          items={[
+            { label: `${{ day: '日', month: '月', year: '年' }[period]}の干支 ${pillarName(fortune.pillar)}`, detail: `日干から見て「${TEN_GODS[fortune.god]}」・十二運「${TWELVE_STAGES[fortune.stage]}」` },
+            { label: '用神との関係', detail: `${ELEMENTS[analysis.yojin.useful]}が用神、${ELEMENTS[analysis.yojin.harmful]}が忌神。巡りの評価 ${fortune.yojinValue > 0 ? '+' : ''}${fortune.yojinValue.toFixed(2)}（−1〜+1）` },
+            ...(fortune.dayRelation ? [{ label: '日支との関係', detail: RELATION_NOTES[fortune.dayRelation].label }] : []),
+            ...(fortune.monthRelation ? [{ label: '月支との関係', detail: RELATION_NOTES[fortune.monthRelation].label }] : []),
+          ]}
+        />
 
         {notes.length > 0 && (
           <ul className="mt-5 space-y-2">
@@ -226,7 +344,7 @@ export function FortunePage() {
             <li key={toIso(item.date)}>
               <button
                 type="button"
-                onClick={() => go(period, item.date)}
+                onClick={() => go(view, item.date)}
                 aria-current={i === 0 ? 'true' : undefined}
                 className={`w-full cursor-pointer rounded-xl border px-2 py-3 text-center transition hover:border-gold-400/60 ${
                   i === 0 ? 'border-gold-400 bg-gold-400/15' : 'border-white/10 bg-white/[0.03]'

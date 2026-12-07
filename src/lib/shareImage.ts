@@ -56,8 +56,16 @@ function drawPillar(ctx: CanvasRenderingContext2D, x: number, y: number, label: 
   ctx.fillText(BRANCHES[pillar.branch], x, y + size * 2.3)
 }
 
+/** 幅に収まらなければ末尾を … にする */
+function fit(ctx: CanvasRenderingContext2D, text: string, width: number) {
+  if (ctx.measureText(text).width <= width) return text
+  let s = text
+  while (s.length > 1 && ctx.measureText(`${s}…`).width > width) s = s.slice(0, -1)
+  return `${s}…`
+}
+
 /** 命式の結果カード */
-export function drawChartCard(chart: Chart, name?: string): HTMLCanvasElement {
+export function drawChartCard(chart: Chart, name?: string, keywords?: string[], catchphrase?: string): HTMLCanvasElement {
   const { canvas, ctx } = base()
   const columns = [
     ['年柱', chart.pillars.year],
@@ -82,9 +90,20 @@ export function drawChartCard(chart: Chart, name?: string): HTMLCanvasElement {
   ctx.fillStyle = MUTE
   ctx.font = `22px ${SANS}`
   ctx.fillText(STEM_READINGS[chart.dayStem], left + 142, 356)
-  ctx.fillStyle = '#ecebf7'
-  ctx.font = `26px ${SANS}`
-  master.strengths.forEach((text, i) => ctx.fillText(`・${text}`, left, 420 + i * 42))
+  if (keywords?.length) {
+    if (catchphrase) {
+      ctx.fillStyle = GOLD
+      ctx.font = `26px ${SERIF}`
+      ctx.fillText(fit(ctx, catchphrase, WIDTH - left - 60), left, 412)
+    }
+    ctx.fillStyle = '#ecebf7'
+    ctx.font = `600 28px ${SANS}`
+    keywords.forEach((word, i) => ctx.fillText(`#${word}`, left, 462 + i * 44))
+  } else {
+    ctx.fillStyle = '#ecebf7'
+    ctx.font = `26px ${SANS}`
+    master.strengths.forEach((text, i) => ctx.fillText(`・${text}`, left, 420 + i * 42))
+  }
   return canvas
 }
 
@@ -122,3 +141,25 @@ export const canvasToBlob = (canvas: HTMLCanvasElement) =>
   new Promise<Blob>((resolve, reject) => {
     canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('画像を作成できませんでした'))), 'image/png')
   })
+
+/** グループ相性の結果カード */
+export function drawGroupCard(names: string[], average: number, best: [string, string], purpose: string): HTMLCanvasElement {
+  const { canvas, ctx } = base()
+  ctx.textAlign = 'center'
+  ctx.fillStyle = MUTE
+  ctx.font = `26px ${SANS}`
+  ctx.fillText(`${purpose}のグループ相性（${names.length} 人）`, WIDTH / 2, 190)
+  ctx.fillStyle = GOLD
+  ctx.font = `600 140px ${SERIF}`
+  ctx.fillText(String(average), WIDTH / 2, 350)
+  ctx.fillStyle = MUTE
+  ctx.font = `24px ${SANS}`
+  ctx.fillText('平均点', WIDTH / 2, 392)
+  ctx.fillStyle = '#ecebf7'
+  ctx.font = `28px ${SANS}`
+  ctx.fillText(fit(ctx, names.join('・'), WIDTH - 200), WIDTH / 2, 470)
+  ctx.fillStyle = GOLD
+  ctx.font = `26px ${SERIF}`
+  ctx.fillText(fit(ctx, `いちばんの好相性：${best[0]} × ${best[1]}`, WIDTH - 200), WIDTH / 2, 530)
+  return canvas
+}

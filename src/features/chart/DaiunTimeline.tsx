@@ -1,49 +1,52 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { GenderPrompt } from '../../components/GenderPrompt'
 import { PillarChars } from '../../components/Kanshi'
 import { TEN_GOD_TEXTS } from '../../content/tenGods'
-import { TEN_GODS, TWELVE_STAGES } from '../../core/constants'
+import { ROLE_DESCRIPTIONS } from '../../content/yojin'
+import { pillarYojinValue } from '../../core/analysis'
+import type { Analysis } from '../../core/analysis'
+import { ELEMENTS, TEN_GODS, TWELVE_STAGES, stemElement } from '../../core/constants'
 import { buildDaiun, currentDaiunIndex } from '../../core/daiun'
-import type { Chart, Gender } from '../../core/types'
+import { daiunBaseScore } from '../../core/lifeGraph'
+import type { Pillar } from '../../core/types'
 import { formatAge, todayJst } from '../../lib/date'
 
-export function DaiunTimeline({ chart }: { chart: Chart }) {
-  const [params, setParams] = useSearchParams()
+function DaiunReading({ analysis, pillar, god, heading }: { analysis: Analysis; pillar: Pillar; god: number; heading: string }) {
+  const element = stemElement(pillar.stem)
+  const role = analysis.yojin.roles[element]
+  const value = pillarYojinValue(analysis, pillar.stem, pillar.branch)
+  const tone =
+    value >= 0.4 ? '命式を整える気が巡る、追い風の 10 年です。' : value <= -0.4 ? '命式の偏りが強まりやすい 10 年。無理を避け、守りを固めて。' : '良くも悪くも穏やかな 10 年。自分の選択が結果を左右します。'
+  return (
+    <div className="rounded-xl bg-white/[0.04] p-3">
+      <h4 className="text-xs font-semibold text-gold-300">{heading}</h4>
+      <p className="mt-1">
+        <PillarChars stem={pillar.stem} branch={pillar.branch} className="mr-1 text-lg" />「{TEN_GODS[god]}」の大運（{TEN_GOD_TEXTS[god].keyword}）。
+        {TEN_GOD_TEXTS[god].fortune.overview.replace('{期間}', 'この 10 年')}
+      </p>
+      <p className="mt-1 text-mute">
+        天干「{ELEMENTS[element]}」はあなたの{role}。{ROLE_DESCRIPTIONS[role]}
+        {tone}
+      </p>
+    </div>
+  )
+}
+
+export function DaiunTimeline({ analysis }: { analysis: Analysis }) {
+  const { chart } = analysis
   const [thisYear] = useState(() => todayJst().year)
   const gender = chart.input.gender
-
-  const chooseGender = (next: Gender) => {
-    const updated = new URLSearchParams(params)
-    updated.set('g', next)
-    setParams(updated, { replace: true })
-  }
-
-  if (!gender) {
-    return (
-      <div>
-        <p className="text-sm text-mute">
-          大運は、生まれ年の陰陽と性別で巡る向きが決まります。表示するには性別を選んでください（大運の計算にだけ使います）。
-        </p>
-        <div className="mt-3 flex gap-2">
-          <button type="button" className="btn-ghost" onClick={() => chooseGender('f')}>
-            女性
-          </button>
-          <button type="button" className="btn-ghost" onClick={() => chooseGender('m')}>
-            男性
-          </button>
-        </div>
-      </div>
-    )
-  }
+  if (!gender) return <GenderPrompt purpose="大運" />
 
   const daiun = buildDaiun(chart, gender)
   const current = currentDaiunIndex(daiun, thisYear)
   const active = current >= 0 ? daiun.periods[current] : null
+  const next = daiun.periods[current + 1]
 
   return (
     <div>
       <p className="text-sm text-mute">
-        {daiun.forward ? '順行' : '逆行'}・立運 {formatAge(daiun.startAgeMonths)}。10 年ごとに運気のテーマが切り替わります。
+        {daiun.forward ? '順行' : '逆行'}・立運 {formatAge(daiun.startAgeMonths)}。10 年ごとに運気のテーマが切り替わります。数字は用神との相性と十二運から見た基調点です。
         {!chart.time.hasTime && '（出生時刻が不明のため、立運は正午生まれとして計算しています）'}
       </p>
       <ol className="mt-4 flex snap-x gap-2 overflow-x-auto pb-2">
@@ -51,7 +54,6 @@ export function DaiunTimeline({ chart }: { chart: Chart }) {
           <li
             key={period.startYear}
             aria-current={i === current ? 'true' : undefined}
-            // いまの大運が見える位置まで、横スクロールだけを動かす
             ref={
               i === current
                 ? (el) => {
@@ -68,19 +70,19 @@ export function DaiunTimeline({ chart }: { chart: Chart }) {
             <PillarChars stem={period.pillar.stem} branch={period.pillar.branch} className="mt-1 block text-2xl" />
             <div className="mt-1 text-sm text-ink">{TEN_GODS[period.stemGod]}</div>
             <div className="text-xs text-mute">{TWELVE_STAGES[period.stage]}</div>
-            <div className="mt-1 text-[11px] text-mute">{period.startYear}年〜</div>
+            <div className="mt-1 font-serif text-base text-gold-200 tabular-nums">{Math.round(daiunBaseScore(analysis, period.pillar))}</div>
+            <div className="text-[11px] text-mute">{period.startYear}年〜</div>
           </li>
         ))}
       </ol>
-      {active ? (
-        <p className="mt-3 text-sm">
-          <span className="text-gold-200">いまの大運は「{TEN_GODS[active.stemGod]}」</span>（
-          {TEN_GOD_TEXTS[active.stemGod].keyword}）。
-          {TEN_GOD_TEXTS[active.stemGod].fortune.overview.replace('{期間}', 'この 10 年')}
-        </p>
-      ) : (
-        <p className="mt-3 text-sm text-mute">いまは立運前で、月柱の運気が続いている時期です。</p>
-      )}
+      <div className="mt-3 grid gap-3 text-sm md:grid-cols-2">
+        {active ? (
+          <DaiunReading analysis={analysis} pillar={active.pillar} god={active.stemGod} heading={`いまの大運（${active.startYear}年〜）`} />
+        ) : (
+          <p className="text-mute">いまは立運前で、月柱の運気が続いている時期です。</p>
+        )}
+        {next && <DaiunReading analysis={analysis} pillar={next.pillar} god={next.stemGod} heading={`次の大運（${next.startYear}年〜）`} />}
+      </div>
     </div>
   )
 }

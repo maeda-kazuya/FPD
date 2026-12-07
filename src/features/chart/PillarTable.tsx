@@ -2,7 +2,9 @@ import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import { BranchChar, StemChar } from '../../components/Kanshi'
 import { BRANCH_READINGS, STEM_READINGS, TEN_GODS, TWELVE_STAGES } from '../../core/constants'
-import type { Chart, PillarDetail } from '../../core/types'
+import type { ShinsatsuHit } from '../../core/analysis'
+import type { Chart, PillarDetail, PillarKey } from '../../core/types'
+import { SHINSATSU_TEXTS } from '../../content/shinsatsu'
 
 const COLUMNS = [
   { key: 'year', label: '年柱', sub: '祖先・幼少期' },
@@ -11,7 +13,7 @@ const COLUMNS = [
   { key: 'hour', label: '時柱', sub: '子ども・晩年' },
 ] as const
 
-const ROWS: { label: string; render: (p: PillarDetail, isDay: boolean) => ReactNode }[] = [
+const ROWS: { label: string; render: (p: PillarDetail, isDay: boolean, key?: PillarKey) => ReactNode }[] = [
   {
     label: '通変星',
     render: (p, isDay) =>
@@ -50,8 +52,24 @@ const ROWS: { label: string; render: (p: PillarDetail, isDay: boolean) => ReactN
 ]
 
 /** 命式表。compact は相性ページ用の干支だけの表示 */
-export function PillarTable({ chart, compact = false }: { chart: Chart; compact?: boolean }) {
-  const rows = compact ? ROWS.slice(1, 3) : ROWS
+export function PillarTable({ chart, compact = false, shinsatsu }: { chart: Chart; compact?: boolean; shinsatsu?: ShinsatsuHit[] }) {
+  const namesAt = (key: PillarKey) =>
+    (shinsatsu ?? []).filter((h) => h.pillars.includes(key)).map((h) => SHINSATSU_TEXTS[h.kind].name)
+  const rows = compact
+    ? ROWS.slice(1, 3)
+    : shinsatsu
+      ? [
+          ...ROWS,
+          {
+            label: '神殺',
+            render: (_: PillarDetail, __: boolean, key?: PillarKey) => (
+              <span className="flex flex-col items-center gap-0.5 text-[11px] leading-tight text-gold-200 sm:text-xs">
+                {namesAt(key!).length ? namesAt(key!).map((name) => <span key={name}>{name}</span>) : <span className="text-mute">—</span>}
+              </span>
+            ),
+          },
+        ]
+      : ROWS
   return (
     <div
       role="table"
@@ -87,7 +105,7 @@ export function PillarTable({ chart, compact = false }: { chart: Chart; compact?
             return (
               <div role="cell" key={column.key} className={column.key === 'day' ? 'rounded bg-gold-400/[0.07] py-1' : 'py-1'}>
                 {pillar ? (
-                  <Fragment>{row.render(pillar, column.key === 'day')}</Fragment>
+                  <Fragment>{row.render(pillar, column.key === 'day', column.key)}</Fragment>
                 ) : (
                   <span className="text-mute" title="出生時刻が不明のため時柱は出していません">
                     —
