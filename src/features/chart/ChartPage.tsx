@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { EvidenceList } from '../../components/Evidence'
 import { StemChar } from '../../components/Kanshi'
@@ -15,11 +15,11 @@ import { SHINSATSU_TEXTS } from '../../content/shinsatsu'
 import { ROLE_DESCRIPTIONS, YOJIN_TEXTS } from '../../content/yojin'
 import { GOD_GROUPS, PATTERN_NAMES, PILLAR_LABELS, elementGroup } from '../../core/analysis'
 import type { Analysis } from '../../core/analysis'
-import { BRANCHES, ELEMENTS, STEMS, STEM_READINGS, pillarIndex, pillarName } from '../../core/constants'
+import { BRANCHES, ELEMENTS, STEMS, STEM_READINGS, TEN_GODS, hiddenRole, pillarIndex, pillarName } from '../../core/constants'
 import { elementExtremes, elementShares } from '../../core/elements'
 import { THEMES, composeReading } from '../../core/reading'
 import type { Chart } from '../../core/types'
-import { jstDate } from '../../lib/date'
+import { jstDate, todayJst } from '../../lib/date'
 import { describePerson, usePerson } from '../../lib/person'
 import { drawChartCard } from '../../lib/shareImage'
 import { addProfile, isSaved, useProfiles } from '../../lib/storage'
@@ -38,7 +38,7 @@ function TimeNotes({ chart }: { chart: Chart }) {
     const sign = time.correctionMinutes >= 0 ? '+' : '−'
     const diff = `${sign}${Math.abs(time.correctionMinutes)} 分`
     if (time.trueSolar) {
-      notes.push(`真太陽時 ${clock}（入力時刻から ${diff}${time.dst ? '・夏時間の補正を含む' : ''}）で日柱・時柱を求めています。`)
+      notes.push(`出生地の経度で補正した地方時 ${clock}（入力時刻から ${diff}${time.dst ? '・夏時間の補正を含む' : ''}）で日柱・時柱を求めています。`)
     } else if (time.dst) {
       notes.push(`当時は夏時間だったため、標準時 ${clock}（${diff}）として計算しています。`)
     } else {
@@ -60,6 +60,64 @@ function TimeNotes({ chart }: { chart: Chart }) {
         <li key={note}>※ {note}</li>
       ))}
     </ul>
+  )
+}
+
+const fmt = (utcMs: number) => {
+  const d = new Date(utcMs + 9 * 3600_000)
+  return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日 ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`
+}
+
+/** 命式を求めた過程。ほかのサイトや本と結果が違うときに、どこで差が出たかを確かめられるようにする */
+function CalcDetails({ chart }: { chart: Chart }) {
+  const { time, zokan, input } = chart
+  const late = Boolean(input.lateZiNextDay)
+  const days = Math.floor(zokan.elapsedDays) + 1
+  const rows: [string, string][] = [
+    ['生まれた瞬間', time.hasTime ? `${fmt(time.utcMs)}（日本標準時）` : `${input.year}年${input.month}月${input.day}日（時刻不明のため正午として計算）`],
+  ]
+  if (time.wall) {
+    const sign = time.correctionMinutes >= 0 ? '+' : '−'
+    rows.push([
+      '日柱・時柱に使った時刻',
+      `${time.wall.year}年${time.wall.month}月${time.wall.day}日 ${pad(time.wall.hour)}:${pad(time.wall.minute)}（${
+        time.trueSolar ? `経度差で補正した地方時・${sign}${Math.abs(time.correctionMinutes)} 分` : time.dst ? '夏時間を標準時に直した時刻' : '補正なし'
+      }）`,
+    ])
+  }
+  rows.push(['日の切り替わり', late ? '23 時（子の刻）から翌日の日柱' : '0 時（暦どおり）。23 時台の時干は翌日の日干から出します'])
+  rows.push(['直前の節入り', `${zokan.setsuName}：${fmt(zokan.setsuUtcMs)}（年柱・月柱はここで切り替わります）`])
+  rows.push(['次の節入り', `${zokan.nextSetsuName}：${fmt(zokan.nextSetsuUtcMs)}`])
+  rows.push([
+    '蔵干の選び方',
+    `節入りから ${days} 日目（経過 ${zokan.elapsedDays.toFixed(1)} 日）。各地支でこの日数を司る蔵干を選び、月支では ${STEMS[chart.pillars.month.active]}（${hiddenRole(chart.pillars.month.branch, chart.pillars.month.activeIndex)}）→ 中心星「${TEN_GODS[chart.pillars.month.branchGod]}」`,
+  ])
+  return (
+    <details className="group mt-4 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm">
+      <summary className="cursor-pointer list-none text-gold-300 [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true" className="mr-1 inline-block transition group-open:rotate-90">
+          ▸
+        </span>
+        計算の詳細（ほかのサイトと結果が違うとき）
+      </summary>
+      <dl className="mt-3 space-y-2">
+        {rows.map(([label, value]) => (
+          <div key={label} className="grid gap-x-3 sm:grid-cols-[10rem_1fr]">
+            <dt className="text-gold-200">{label}</dt>
+            <dd className="text-ink/90">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="mt-3 text-xs text-mute">
+        <p>四柱推命は流派で取り決めが異なるため、ほかのサイトや本と違うことがあります。よくある理由は次のとおりです。</p>
+        <ul className="mt-1 list-inside list-disc space-y-0.5">
+          <li>日の切り替わり（0 時か 23 時か）。23 時台の生まれは日柱が 1 日ずれます。入力画面の設定で切り替えられます。</li>
+          <li>出生地の補正の有無。補正すると時刻が数十分動き、刻の境目付近では時柱が変わります。出生地を空欄にすると補正しません。</li>
+          <li>節入りを「時刻」で判定しているか「日付」だけで判定しているか。このサイトは分単位の時刻で判定します。節入り当日生まれの年柱・月柱は、時刻で変わります。</li>
+          <li>蔵干の選び方（月律分野か本気固定か）と、その日数配分。</li>
+        </ul>
+      </div>
+    </details>
   )
 }
 
@@ -310,9 +368,22 @@ export function ChartPage() {
   const { search } = useLocation()
   const profiles = useProfiles()
   const analysis = useAnalysis(person)
+  const [today] = useState(todayJst)
   const keywords = useMemo(() => (analysis ? keywordsOf(analysis) : []), [analysis])
 
   if (!person || !analysis) return <NeedPerson what="命式" />
+
+  // 12 月・1 月は来年の年間鑑定への入口を出す
+  const nextYear =
+    today.month === 12 || today.month === 1
+      ? (() => {
+          const year = today.month === 12 ? today.year + 1 : today.year
+          const params = new URLSearchParams(search)
+          params.set('v', 'year')
+          params.set('on', `${year}-07-01`)
+          return { year, search: `?${params}` }
+        })()
+      : null
 
   const { chart } = analysis
   const master = DAY_MASTERS[chart.dayStem]
@@ -353,6 +424,11 @@ export function ChartPage() {
           <Link to={{ pathname: '/fortune', search }} className="btn-primary">
             今日の運勢
           </Link>
+          {nextYear && (
+            <Link to={{ pathname: '/fortune', search: nextYear.search }} className="btn-primary">
+              {nextYear.year}年の運勢
+            </Link>
+          )}
           <Link to={{ pathname: '/life', search }} className="btn-ghost">
             人生の運気グラフ
           </Link>
@@ -377,6 +453,7 @@ export function ChartPage() {
         </p>
         <Interactions analysis={analysis} />
         <TimeNotes chart={chart} />
+        <CalcDetails chart={chart} />
       </section>
 
       <Readings analysis={analysis} />

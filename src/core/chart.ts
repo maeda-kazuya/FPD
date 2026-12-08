@@ -1,8 +1,8 @@
-import { HIDDEN_STEMS, mainHidden, pillarFromIndex, tenGod, twelveStage, voidBranches } from './constants'
+import { HIDDEN_STEMS, activeHiddenIndex, pillarFromIndex, tenGod, twelveStage, voidBranches } from './constants'
 import { countElements, judgeStrength } from './elements'
 import { dayHourPillars, dayPillarIndex, monthPillarOf, yearMonthPillars } from './pillars'
-import { currentSetsu, setsuBetween } from './solarTerms'
-import { DAY_MS, jstStandardWall, jstWallToUtc, tokyoOffsetMs, trueSolarWall } from './time'
+import { currentSetsu, nextSetsu, setsuBetween } from './solarTerms'
+import { DAY_MS, jstStandardWall, jstWallToUtc, localMeanWall, tokyoOffsetMs } from './time'
 import type { BirthInput, Chart, Pillar, PillarDetail } from './types'
 
 export const MIN_YEAR = 1900
@@ -10,12 +10,16 @@ export const MAX_YEAR = 2100
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000
 
-function detail(pillar: Pillar, dayStem: number, isDay: boolean): PillarDetail {
+function detail(pillar: Pillar, dayStem: number, isDay: boolean, elapsedDays: number): PillarDetail {
+  const hidden = HIDDEN_STEMS[pillar.branch]
+  const activeIndex = activeHiddenIndex(pillar.branch, elapsedDays)
   return {
     ...pillar,
     stemGod: isDay ? null : tenGod(dayStem, pillar.stem),
-    hidden: HIDDEN_STEMS[pillar.branch],
-    branchGod: tenGod(dayStem, mainHidden(pillar.branch)),
+    hidden,
+    activeIndex,
+    active: hidden[activeIndex],
+    branchGod: tenGod(dayStem, hidden[activeIndex]),
     stage: twelveStage(dayStem, pillar.branch),
   }
 }
@@ -47,7 +51,7 @@ export function buildChart(input: BirthInput): Chart {
   if (error) throw new Error(error)
 
   const hasTime = input.hour !== undefined
-  const lateZiNextDay = input.lateZiNextDay ?? true
+  const lateZiNextDay = input.lateZiNextDay ?? false
   const utcMs = jstWallToUtc(input.year, input.month, input.day, input.hour ?? 12, input.minute ?? 0)
   const dst = tokyoOffsetMs(utcMs) !== JST_OFFSET_MS
 
@@ -59,7 +63,7 @@ export function buildChart(input: BirthInput): Chart {
   const trueSolar = hasTime && input.longitude !== undefined
 
   if (hasTime) {
-    wall = trueSolar ? trueSolarWall(utcMs, input.longitude!) : jstStandardWall(utcMs)
+    wall = trueSolar ? localMeanWall(utcMs, input.longitude!) : jstStandardWall(utcMs)
     const inputAsUtc = Date.UTC(input.year, input.month - 1, input.day, input.hour, input.minute ?? 0)
     const wallAsUtc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute)
     correctionMinutes = Math.round((wallAsUtc - inputAsUtc) / 60_000)
@@ -85,12 +89,17 @@ export function buildChart(input: BirthInput): Chart {
     }
   }
 
+  // 月律分野蔵干: 生まれた瞬間が、直前の節入りから何日たっているか
+  const setsu = currentSetsu(utcMs)
+  const next = nextSetsu(utcMs)
+  const elapsedDays = (utcMs - setsu.utcMs) / DAY_MS
+
   const dayStem = day.stem
   const pillars = {
-    year: detail(year, dayStem, false),
-    month: detail(month, dayStem, false),
-    day: detail(day, dayStem, true),
-    hour: hour ? detail(hour, dayStem, false) : null,
+    year: detail(year, dayStem, false, elapsedDays),
+    month: detail(month, dayStem, false, elapsedDays),
+    day: detail(day, dayStem, true, elapsedDays),
+    hour: hour ? detail(hour, dayStem, false, elapsedDays) : null,
   }
   const elements = countElements(pillars)
   const { supportRatio, strength } = judgeStrength(dayStem, elements)
@@ -104,6 +113,7 @@ export function buildChart(input: BirthInput): Chart {
     supportRatio,
     strength,
     time: { utcMs, hasTime, dst, wall, correctionMinutes, trueSolar },
+    zokan: { setsuName: setsu.name, setsuUtcMs: setsu.utcMs, nextSetsuName: next.name, nextSetsuUtcMs: next.utcMs, elapsedDays },
     ambiguousMonth,
   }
 }

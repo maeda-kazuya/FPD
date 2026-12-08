@@ -8,11 +8,11 @@ export interface BirthInput {
   /** 出生時刻（不明なら省略） */
   hour?: number
   minute?: number
-  /** 出生地の東経。与えると真太陽時に補正する */
+  /** 出生地の東経。与えると経度差で地方時に補正する */
   longitude?: number
   /** 大運の順逆にのみ使う */
   gender?: Gender
-  /** 23 時で日柱を翌日に切り替える（既定 true）。false なら 0 時切替 */
+  /** 23 時で日柱を翌日に切り替える（既定 false = 0 時切替） */
   lateZiNextDay?: boolean
 }
 
@@ -37,7 +37,11 @@ export interface PillarDetail extends Pillar {
   stemGod: number | null
   /** 蔵干（最後が本気） */
   hidden: number[]
-  /** 蔵干本気の通変星 */
+  /** 節入りからの日数で選んだ、表に出す蔵干の位置（hidden の添字） */
+  activeIndex: number
+  /** 表に出す蔵干 */
+  active: number
+  /** 表に出す蔵干の通変星（月柱なら中心星） */
   branchGod: number
   /** 日干から見た十二運 */
   stage: number
@@ -68,12 +72,14 @@ export interface Chart {
     hasTime: boolean
     /** 夏時間の期間だったか */
     dst: boolean
-    /** 日柱・時柱の判定に使った壁時計（真太陽時または標準時） */
+    /** 日柱・時柱の判定に使った壁時計（地方時または標準時） */
     wall: WallTime | null
     /** 入力時刻からの補正（分）。出生地なしなら夏時間ぶんのみ */
     correctionMinutes: number
     trueSolar: boolean
   }
+  /** 蔵干を選ぶのに使った、直前の節入りと経過日数 */
+  zokan: { setsuName: string; setsuUtcMs: number; nextSetsuName: string; nextSetsuUtcMs: number; elapsedDays: number }
   /** 時刻不明で、誕生日当日に節入りがある場合の情報 */
   ambiguousMonth: { termName: string; termUtcMs: number; before: Pillar; after: Pillar } | null
 }

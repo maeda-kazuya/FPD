@@ -42,7 +42,11 @@ const ROWS: { label: string; render: (p: PillarDetail, isDay: boolean, key?: Pil
     render: (p) => (
       <span className="flex justify-center gap-0.5 font-serif text-sm sm:gap-1 sm:text-lg">
         {p.hidden.map((stem, i) => (
-          <StemChar key={i} stem={stem} className={i === p.hidden.length - 1 ? '' : 'opacity-55'} />
+          <StemChar
+            key={i}
+            stem={stem}
+            className={i === p.activeIndex ? 'rounded border-b-2 border-gold-300 px-0.5' : 'px-0.5 opacity-45'}
+          />
         ))}
       </span>
     ),

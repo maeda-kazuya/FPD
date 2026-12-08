@@ -1,17 +1,10 @@
-import { HIDDEN_STEMS, mod, stemElement } from './constants'
+import { HIDDEN_STEMS, hiddenWeights, mod, stemElement } from './constants'
 import type { Pillar, Strength } from './types'
-
-/** 蔵干の重み（余気 → 中気 → 本気） */
-const HIDDEN_WEIGHTS: Record<number, number[]> = {
-  1: [1],
-  2: [0.3, 0.7],
-  3: [0.2, 0.3, 0.5],
-}
 
 const MONTH_BRANCH_WEIGHT = 2
 
 /**
- * 五行の点数を数える。天干は 1 点、地支は蔵干に按分して 1 点。
+ * 五行の点数を数える。天干は 1 点、地支は蔵干に（司る日数の割合で）按分して 1 点。
  * 月支は季節の気（月令）を担うので 2 倍に数える。
  */
 export function countElements(pillars: { year: Pillar; month: Pillar; day: Pillar; hour: Pillar | null }): number[] {
@@ -26,7 +19,7 @@ export function countElements(pillars: { year: Pillar; month: Pillar; day: Pilla
     if (!pillar) continue
     scores[stemElement(pillar.stem)] += 1
     const hidden = HIDDEN_STEMS[pillar.branch]
-    const weights = HIDDEN_WEIGHTS[hidden.length]
+    const weights = hiddenWeights(pillar.branch)
     hidden.forEach((stem, i) => {
       scores[stemElement(stem)] += weights[i] * branchWeight
     })

@@ -81,18 +81,19 @@ describe('神殺の表', () => {
 })
 
 describe('格局', () => {
-  it('天干に透った蔵干を優先する（巳の中気 庚が年干に透る → 建禄格）', () => {
+  it('月支の、節入りからの日数で選んだ蔵干（中心星）で格を決める', () => {
     const pattern = patternOf(sample)
     expect(PATTERN_NAMES[pattern.kind]).toBe('建禄格')
     expect(STEMS[pattern.stem]).toBe('庚')
     expect(pattern.revealed).toBe(true)
   })
 
-  it('透干がなければ本気で決める', () => {
+  it('格局は常に中心星と一致する', () => {
     for (const input of randomInputs(3, 300)) {
       const chart = buildChart(input)
       const pattern = patternOf(chart)
-      if (!pattern.revealed) expect(pattern.stem).toBe(chart.pillars.month.hidden.at(-1))
+      expect(pattern.stem).toBe(chart.pillars.month.active)
+      expect(pattern.kind).toBe(chart.pillars.month.branchGod)
     }
   })
 })

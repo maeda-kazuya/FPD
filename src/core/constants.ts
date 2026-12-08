@@ -24,21 +24,51 @@ export const TWELVE_STAGES = [
 
 const BRANCH_ELEMENT = [4, 2, 0, 0, 2, 1, 1, 2, 3, 3, 2, 4]
 
-/** 蔵干（余気 → 中気 → 本気の順。最後が本気） */
-export const HIDDEN_STEMS: readonly number[][] = [
-  [9], // 子: 癸
-  [9, 7, 5], // 丑: 癸 辛 己
-  [4, 2, 0], // 寅: 戊 丙 甲
-  [1], // 卯: 乙
-  [1, 9, 4], // 辰: 乙 癸 戊
-  [4, 6, 2], // 巳: 戊 庚 丙
-  [5, 3], // 午: 己 丁
-  [3, 1, 5], // 未: 丁 乙 己
-  [4, 8, 6], // 申: 戊 壬 庚
-  [7], // 酉: 辛
-  [7, 3, 4], // 戌: 辛 丁 戊
-  [0, 8], // 亥: 甲 壬
+/**
+ * 月律分野蔵干。節入りからの日数で、余気 → 中気 → 本気の順に司る干が移る（最後が本気）。
+ * 日本で広く使われる配当による。流派によって日数や干が少し異なる。
+ */
+export const ZOKAN: readonly { stems: number[]; days: number[] }[] = [
+  { stems: [8, 9], days: [10, 20] }, // 子: 壬 10 日 → 癸
+  { stems: [9, 7, 5], days: [9, 3, 18] }, // 丑: 癸 9 日 → 辛 3 日 → 己
+  { stems: [4, 2, 0], days: [7, 7, 16] }, // 寅: 戊 7 日 → 丙 7 日 → 甲
+  { stems: [0, 1], days: [10, 20] }, // 卯: 甲 10 日 → 乙
+  { stems: [1, 9, 4], days: [9, 3, 18] }, // 辰: 乙 9 日 → 癸 3 日 → 戊
+  { stems: [4, 6, 2], days: [5, 9, 16] }, // 巳: 戊 5 日 → 庚 9 日 → 丙
+  { stems: [2, 5, 3], days: [10, 9, 11] }, // 午: 丙 10 日 → 己 9 日 → 丁
+  { stems: [3, 1, 5], days: [9, 3, 18] }, // 未: 丁 9 日 → 乙 3 日 → 己
+  { stems: [4, 8, 6], days: [7, 7, 16] }, // 申: 戊 7 日 → 壬 7 日 → 庚
+  { stems: [6, 7], days: [10, 20] }, // 酉: 庚 10 日 → 辛
+  { stems: [7, 3, 4], days: [9, 3, 18] }, // 戌: 辛 9 日 → 丁 3 日 → 戊
+  { stems: [4, 0, 8], days: [7, 5, 18] }, // 亥: 戊 7 日 → 甲 5 日 → 壬
 ]
+
+/** 蔵干（余気 → 中気 → 本気の順。最後が本気） */
+export const HIDDEN_STEMS: readonly number[][] = ZOKAN.map((z) => z.stems)
+
+/** 蔵干ごとの重み（司る日数の割合）。五行や資質の集計に使う */
+export const hiddenWeights = (branch: number) => {
+  const { days } = ZOKAN[branch]
+  const total = days.reduce((a, b) => a + b, 0)
+  return days.map((d) => d / total)
+}
+
+/** 節入りから elapsedDays 日たった時点で、その支を司る蔵干の位置（HIDDEN_STEMS の添字） */
+export function activeHiddenIndex(branch: number, elapsedDays: number): number {
+  const { days } = ZOKAN[branch]
+  let sum = 0
+  for (let i = 0; i < days.length - 1; i++) {
+    sum += days[i]
+    if (elapsedDays < sum) return i
+  }
+  return days.length - 1
+}
+
+/** 蔵干の役割名（余気・中気・本気） */
+export const hiddenRole = (branch: number, index: number) => {
+  const count = HIDDEN_STEMS[branch].length
+  return ['余気', '中気', '本気'][3 - count + index]
+}
 
 /** 十二運の「長生」にあたる支（日干ごと） */
 const STAGE_START = [11, 6, 2, 9, 2, 9, 5, 0, 8, 3]

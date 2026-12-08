@@ -22,13 +22,15 @@ import { STAGE_TEXTS } from '../../content/twelveStages'
 import type { Analysis } from '../../core/analysis'
 import { ELEMENTS, TEN_GODS, TWELVE_STAGES, pillarName, tenGod } from '../../core/constants'
 import { fortuneFor, periodRange } from '../../core/fortune'
-import type { DateParts, Fortune, Period } from '../../core/fortune'
+import type { DateParts, Period } from '../../core/fortune'
 import type { Purpose } from '../../core/luckyDays'
 import { DAY_MS } from '../../core/time'
 import { addDays, fromIso, jstDate, sameDate, toIso, todayJst, weekdayOf } from '../../lib/date'
 import { usePerson } from '../../lib/person'
 import { useAnalysis } from '../../lib/useAnalysis'
 import { CalendarView } from './CalendarView'
+import { Factors } from './Factors'
+import { YearView } from './YearView'
 import { LuckyDaysView } from './LuckyDaysView'
 
 const PERIODS: Period[] = ['day', 'month', 'year']
@@ -70,55 +72,6 @@ function trend(analysis: Analysis, period: Period, date: DateParts) {
     cursor = shifted(period, cursor, 1)
   }
   return items.map((item) => ({ ...item, fortune: fortuneFor(analysis, period, item.date) }))
-}
-
-/** 点数の内訳。基準 60 点からの加減を横棒で示す */
-function Factors({ fortune }: { fortune: Fortune }) {
-  const max = Math.max(8, ...fortune.factors.map((f) => Math.abs(f.delta)))
-  return (
-    <details className="group mt-5 rounded-xl border border-white/10 bg-white/[0.03] p-3 text-sm">
-      <summary className="cursor-pointer list-none text-gold-300 [&::-webkit-details-marker]:hidden">
-        <span aria-hidden="true" className="mr-1 inline-block transition group-open:rotate-90">
-          ▸
-        </span>
-        なぜ {fortune.scores.overall} 点？（点数の内訳）
-      </summary>
-      <table className="mt-3 w-full text-left">
-        <caption className="sr-only">総合点の内訳</caption>
-        <tbody>
-          <tr className="text-mute">
-            <th scope="row" className="py-1 pr-2 font-normal">基準</th>
-            <td />
-            <td className="w-12 text-right tabular-nums">60</td>
-          </tr>
-          {fortune.factors.map((f) => (
-            <tr key={f.label}>
-              <th scope="row" className="py-1 pr-2 font-normal">{f.label}</th>
-              <td className="w-24 sm:w-40">
-                <div className="relative h-2" aria-hidden="true">
-                  <span className="absolute inset-y-0 left-1/2 w-px bg-white/25" />
-                  <span
-                    className={`absolute inset-y-0 rounded-sm ${f.delta >= 0 ? 'left-1/2 bg-gold-300' : 'right-1/2 bg-white/35'}`}
-                    style={{ width: `${(Math.abs(f.delta) / max) * 50}%` }}
-                  />
-                </div>
-              </td>
-              <td className={`w-12 text-right tabular-nums ${f.delta >= 0 ? 'text-gold-200' : 'text-mute'}`}>
-                {f.delta > 0 ? '+' : f.delta < 0 ? '−' : '±'}
-                {Math.abs(f.delta)}
-              </td>
-            </tr>
-          ))}
-          <tr className="border-t border-white/10">
-            <th scope="row" className="pt-2 pr-2">総合点</th>
-            <td />
-            <td className="pt-2 text-right font-serif text-gold-200 tabular-nums">{fortune.scores.overall}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p className="mt-2 text-xs text-mute">0〜100 点の範囲に収めています。仕事・恋愛・金運・健康は、同じ要素をテーマごとの重みで計算しています。</p>
-    </details>
-  )
 }
 
 export function FortunePage() {
@@ -183,6 +136,45 @@ export function FortunePage() {
       </section>
     )
   }
+  // 干支年は立春で切り替わる。12 月・1 月は「来年」の鑑定へ誘導する
+  const thisYear = jstDate(periodRange('year', today).startMs).year
+  const yearDate = (year: number): DateParts => ({ year, month: 7, day: 1 })
+  if (view === 'year') {
+    const year = jstDate(periodRange('year', date).startMs).year
+    return (
+      <YearView
+        analysis={analysis}
+        year={year}
+        isCurrent={year === thisYear}
+        thisYear={thisYear}
+        nav={
+          <>
+            {heading}
+            {tabs}
+          </>
+        }
+        onYear={(y) => go('year', y === thisYear ? today : yearDate(y))}
+        onMonth={(d) => go('month', d)}
+      />
+    )
+  }
+  const nextYearBanner =
+    view === 'day' && (today.month === 12 || today.month === 1) ? (
+      <button
+        type="button"
+        onClick={() => go('year', yearDate(thisYear + 1))}
+        className="mt-4 flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-gold-400/50 bg-gold-400/10 px-4 py-3 text-left transition hover:bg-gold-400/20"
+      >
+        <span>
+          <span className="block font-serif text-lg text-gold-200">{thisYear + 1}年の運勢を詳しく見る</span>
+          <span className="block text-xs text-mute">テーマ別の鑑定・12 か月の流れ・良い月と注意する月（運気は立春から切り替わります）</span>
+        </span>
+        <span aria-hidden="true" className="text-gold-300">
+          ▶
+        </span>
+      </button>
+    ) : null
+
   if (view === 'lucky') {
     return (
       <section className="card">
@@ -223,6 +215,7 @@ export function FortunePage() {
       <section className="card">
         {heading}
         {tabs}
+        {nextYearBanner}
 
         <div className="mt-5 flex items-center justify-between gap-2">
           <button

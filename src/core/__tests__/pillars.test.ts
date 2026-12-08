@@ -1,7 +1,7 @@
 import { Solar } from 'lunar-typescript'
 import { describe, expect, it } from 'vitest'
 import { buildChart } from '../chart'
-import { pillarName } from '../constants'
+import { HIDDEN_STEMS, STEMS, activeHiddenIndex, pillarName } from '../constants'
 import { dayHourPillars, yearMonthPillars } from '../pillars'
 import { currentSetsu, nextSetsu, setsuOfYear } from '../solarTerms'
 import { equationOfTimeMinutes, jstWallToUtc, tokyoOffsetMs, wallFromMs } from '../time'
@@ -93,13 +93,36 @@ describe('時刻の扱い', () => {
     expect(naha.pillars.hour?.branch).toBe(6) // 午の刻
   })
 
-  it('23 時台は子の刻。日の切替は設定で選べる', () => {
+  it('23 時台は子の刻。日の切替は既定で 0 時、設定で 23 時も選べる', () => {
     const late = { year: 2000, month: 1, day: 1, hour: 23, minute: 30 }
-    // 既定: 23 時で翌日（己未）に切り替える
-    expect(names(late).slice(2)).toEqual(['己未', '甲子'])
-    // 0 時切替: 日柱は当日（戊午）のまま、時干は翌日の日干から取る
-    expect(names({ ...late, lateZiNextDay: false }).slice(2)).toEqual(['戊午', '甲子'])
+    // 既定（0 時切替）: 日柱は当日（戊午）のまま、時干は翌日の日干から取る（夜子時）
+    expect(names(late).slice(2)).toEqual(['戊午', '甲子'])
+    // 23 時切替: 翌日（己未）に切り替える
+    expect(names({ ...late, lateZiNextDay: true }).slice(2)).toEqual(['己未', '甲子'])
     expect(names({ ...late, hour: 0 }).slice(2)).toEqual(['戊午', '壬子'])
+    // 0 時ちょうどで日柱が変わる
+    expect(names({ year: 2000, month: 1, day: 1, hour: 23, minute: 59 })[2]).toBe('戊午')
+    expect(names({ year: 2000, month: 1, day: 2, hour: 0, minute: 0 })[2]).toBe('己未')
+  })
+
+  it('出生地の補正は経度差だけ（均時差は加えない）', () => {
+    // 東京（139.69°）は季節によらず約 +19 分
+    for (const month of [2, 5, 8, 11]) {
+      const chart = buildChart({ year: 2001, month, day: 10, hour: 12, minute: 0, longitude: 139.69 })
+      expect(chart.time.correctionMinutes).toBe(19)
+    }
+    // 明石（135°）なら補正なし
+    expect(buildChart({ year: 2001, month: 11, day: 3, hour: 8, minute: 0, longitude: 135 }).time.correctionMinutes).toBe(0)
+  })
+
+  it('刻の境目は補正後の時刻で 1 分単位に切り替わる', () => {
+    // 東京 6:40 → 地方時 6:59（卯）、6:41 → 7:00（辰）
+    expect(buildChart({ year: 1995, month: 3, day: 20, hour: 6, minute: 40, longitude: 139.69 }).pillars.hour?.branch).toBe(3)
+    expect(buildChart({ year: 1995, month: 3, day: 20, hour: 6, minute: 41, longitude: 139.69 }).pillars.hour?.branch).toBe(4)
+    // 補正で日付をまたぐ: 東京 23:45 → 地方時 0:04（翌日の子の刻）
+    const chart = buildChart({ year: 1995, month: 3, day: 20, hour: 23, minute: 45, longitude: 139.69 })
+    expect(chart.time.wall?.day).toBe(21)
+    expect(pillarName(chart.pillars.day)).toBe(names({ year: 1995, month: 3, day: 21, hour: 12 })[2])
   })
 })
 
@@ -140,5 +163,85 @@ describe('lunar-typescript との突合せ', () => {
       }
     }
     expect(compared).toBeGreaterThan(2900)
+  })
+
+  it('既定（0 時切替・補正なし）の buildChart が sect 2 と 1000 件一致する', () => {
+    const next = random(20261208)
+    let compared = 0
+    while (compared < 1000) {
+      const year = 1900 + Math.floor(next() * 201)
+      if (year >= 1948 && year <= 1951) continue // 夏時間の年は壁時計が標準時と違う
+      const month = 1 + Math.floor(next() * 12)
+      const day = 1 + Math.floor(next() * 28)
+      const hour = Math.floor(next() * 24)
+      const minute = Math.floor(next() * 60)
+      const utcMs = jstWallToUtc(year, month, day, hour, minute)
+      const nearTerm = Math.min(utcMs - currentSetsu(utcMs).utcMs, nextSetsu(utcMs).utcMs - utcMs)
+      if (nearTerm <= 5 * 60_000) continue
+      const cst = wallFromMs(utcMs + 8 * 3600_000)
+      const ym = Solar.fromYmdHms(cst.year, cst.month, cst.day, cst.hour, cst.minute, 0).getLunar().getEightChar()
+      const dh = Solar.fromYmdHms(year, month, day, hour, minute, 0).getLunar().getEightChar()
+      dh.setSect(2)
+      expect(names({ year, month, day, hour, minute }), `${year}-${month}-${day} ${hour}:${minute}`).toEqual([
+        ym.getYear(),
+        ym.getMonth(),
+        dh.getDay(),
+        dh.getTime(),
+      ])
+      compared++
+    }
+  })
+})
+
+describe('節入りの境目', () => {
+  it('1900–2100 のランダムな 200 の節で、前後 1 分に年柱・月柱が切り替わる', () => {
+    const next = random(1208)
+    for (let i = 0; i < 200; i++) {
+      const year = 1901 + Math.floor(next() * 199)
+      const setsu = setsuOfYear(year)[Math.floor(next() * 12)]
+      const before = yearMonthPillars(setsu.utcMs - 60_000)
+      const after = yearMonthPillars(setsu.utcMs + 60_000)
+      expect(after.month.branch).toBe(setsu.monthBranch)
+      expect(before.month.branch).toBe((setsu.monthBranch + 11) % 12)
+      if (setsu.name === '立春') expect((before.year.stem + 1) % 10).toBe(after.year.stem)
+      else expect(pillarName(before.year)).toBe(pillarName(after.year))
+    }
+  })
+})
+
+describe('月律分野蔵干', () => {
+  const at = (days: number, branch: number) => activeHiddenIndex(branch, days)
+
+  it('寅月は 戊 7 日 → 丙 7 日 → 甲', () => {
+    expect([0, 6.99, 7, 13.99, 14, 29].map((d) => STEMS[HIDDEN_STEMS[2][at(d, 2)]])).toEqual(['戊', '戊', '丙', '丙', '甲', '甲'])
+  })
+
+  it('子は 壬 10 日 → 癸、午は 丙 10 日 → 己 9 日 → 丁', () => {
+    expect([0, 9.9, 10, 25].map((d) => STEMS[HIDDEN_STEMS[0][at(d, 0)]])).toEqual(['壬', '壬', '癸', '癸'])
+    expect([0, 10, 18.9, 19, 30].map((d) => STEMS[HIDDEN_STEMS[6][at(d, 6)]])).toEqual(['丙', '己', '己', '丁', '丁'])
+  })
+
+  it('立春の直後に生まれると月支 寅 の蔵干は余気 戊、中心星はそこから出る', () => {
+    const risshun = setsuOfYear(2024)[1] // 2/4 17:27 JST
+    const chart = buildChart({ year: 2024, month: 2, day: 5, hour: 12, minute: 0 })
+    expect(chart.zokan.setsuName).toBe('立春')
+    expect(chart.zokan.setsuUtcMs).toBe(risshun.utcMs)
+    expect(chart.zokan.elapsedDays).toBeGreaterThan(0.7)
+    expect(chart.zokan.elapsedDays).toBeLessThan(0.9)
+    expect(STEMS[chart.pillars.month.active]).toBe('戊')
+    // 2/25 は立春から 20 日余り → 本気 甲
+    expect(STEMS[buildChart({ year: 2024, month: 2, day: 25 }).pillars.month.active]).toBe('甲')
+  })
+
+  it('どの柱の蔵干の星も、選ばれた蔵干から出る', () => {
+    const next = random(77)
+    for (let i = 0; i < 300; i++) {
+      const chart = buildChart({ year: 1950 + Math.floor(next() * 80), month: 1 + Math.floor(next() * 12), day: 1 + Math.floor(next() * 28), hour: Math.floor(next() * 24), minute: 0 })
+      for (const p of [chart.pillars.year, chart.pillars.month, chart.pillars.day, chart.pillars.hour]) {
+        if (!p) continue
+        expect(p.active).toBe(p.hidden[p.activeIndex])
+        expect(p.activeIndex).toBe(activeHiddenIndex(p.branch, chart.zokan.elapsedDays))
+      }
+    }
   })
 })

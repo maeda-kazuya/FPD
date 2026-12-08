@@ -15,13 +15,13 @@ export interface Person {
   /** 出生地の都道府県コード */
   pref?: number
   gender?: Gender
-  /** true なら日の切替を 0 時にする（既定は 23 時） */
-  midnight?: boolean
+  /** true なら 23 時（子の刻）から翌日の日柱にする（既定は 0 時切替） */
+  late?: boolean
 }
 
 export function personToInput(person: Person): BirthInput {
   const [year, month, day] = person.date.split('-').map(Number)
-  const input: BirthInput = { year, month, day, gender: person.gender, lateZiNextDay: !person.midnight }
+  const input: BirthInput = { year, month, day, gender: person.gender, lateZiNextDay: Boolean(person.late) }
   if (person.time) {
     const [hour, minute] = person.time.split(':').map(Number)
     input.hour = hour
@@ -44,7 +44,8 @@ export function readPerson(params: URLSearchParams, suffix = ''): Person | null 
   if (prefectureByCode(pref)) person.pref = pref
   const gender = params.get('g' + suffix)
   if (gender === 'm' || gender === 'f') person.gender = gender
-  if (params.get('z' + suffix) === '0') person.midnight = true
+  // z=1 は 23 時切替。以前の URL の z=0（0 時切替）は、いまの既定と同じなので何もしない
+  if (params.get('z' + suffix) === '1') person.late = true
   return validatePerson(person) ? null : person
 }
 
@@ -63,7 +64,7 @@ export function writePerson(params: URLSearchParams, person: Person, suffix = ''
   if (person.time) params.set('t' + suffix, person.time)
   if (person.time && person.pref) params.set('p' + suffix, String(person.pref))
   if (person.gender) params.set('g' + suffix, person.gender)
-  if (person.midnight) params.set('z' + suffix, '0')
+  if (person.late) params.set('z' + suffix, '1')
   return params
 }
 

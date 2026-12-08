@@ -7,7 +7,7 @@ import {
   presentPillars,
 } from '../core/analysis'
 import type { Analysis, Evidence, ShinsatsuKind } from '../core/analysis'
-import { BRANCHES, ELEMENTS, STEMS, TEN_GODS, TWELVE_STAGES, pillarIndex, pillarName, stemElement } from '../core/constants'
+import { BRANCHES, hiddenRole, ELEMENTS, STEMS, TEN_GODS, TWELVE_STAGES, pillarIndex, pillarName, stemElement } from '../core/constants'
 import { elementExtremes, elementShares } from '../core/elements'
 import type { ReadingRule, Theme } from '../core/reading'
 import type { PillarKey } from '../core/types'
@@ -55,7 +55,7 @@ const shinsatsuPillars = (a: Analysis, kind: ShinsatsuKind) => a.shinsatsu.find(
 
 const SPOUSE_GROUP = { m: 2, f: 3 } as const
 
-/** 天干と蔵干の本気に、各通変星がいくつ出ているか（日干を除く） */
+/** 天干と、地支の表に出る蔵干に、各通変星がいくつ出ているか（日干を除く） */
 function godCounts(a: Analysis): number[] {
   const counts = Array(10).fill(0)
   for (const [key, p] of presentPillars(a.chart)) {
@@ -79,10 +79,10 @@ const pillarsWithGroup = (a: Analysis, group: number) =>
     .filter((x) => Math.floor(x.god / 2) === group)
     .map((x) => x.key)
 
-/** その五行が（天干か地支の本気に）ある柱 */
+/** その五行が（天干か、地支の表に出る蔵干に）ある柱 */
 const pillarsWithElement = (a: Analysis, element: number) =>
   presentPillars(a.chart)
-    .filter(([, p]) => stemElement(p.stem) === element || stemElement(p.hidden.at(-1)!) === element)
+    .filter(([, p]) => stemElement(p.stem) === element || stemElement(p.active) === element)
     .map(([key]) => key)
 
 const PILLAR_AREA: Record<PillarKey, string> = { year: '若いころ', month: '仕事の場', day: '私生活', hour: '人生の後半' }
@@ -139,8 +139,8 @@ export const READING_RULES: ReadingRule[] = [
     },
     evidence: (a) => [
       {
-        label: `月支「${BRANCHES[a.chart.pillars.month.branch]}」の本気`,
-        detail: `${STEMS[a.chart.pillars.month.hidden.at(-1)!]} → 日干 ${STEMS[a.chart.dayStem]} から見て ${TEN_GODS[a.chart.pillars.month.branchGod]}`,
+        label: `月支「${BRANCHES[a.chart.pillars.month.branch]}」の蔵干（${hiddenRole(a.chart.pillars.month.branch, a.chart.pillars.month.activeIndex)}・${a.chart.zokan.setsuName}から ${Math.floor(a.chart.zokan.elapsedDays) + 1} 日目）`,
+        detail: `${STEMS[a.chart.pillars.month.active]} → 日干 ${STEMS[a.chart.dayStem]} から見て ${TEN_GODS[a.chart.pillars.month.branchGod]}`,
       },
     ],
   },
@@ -328,7 +328,7 @@ export const READING_RULES: ReadingRule[] = [
     evidence: (a) => [
       {
         label: `日支「${BRANCHES[a.chart.pillars.day.branch]}」（配偶者宮）`,
-        detail: `本気 ${STEMS[a.chart.pillars.day.hidden.at(-1)!]} = ${TEN_GODS[a.chart.pillars.day.branchGod]}・十二運 ${TWELVE_STAGES[a.chart.pillars.day.stage]}`,
+        detail: `蔵干 ${STEMS[a.chart.pillars.day.active]} = ${TEN_GODS[a.chart.pillars.day.branchGod]}・十二運 ${TWELVE_STAGES[a.chart.pillars.day.stage]}`,
       },
     ],
   },
@@ -430,7 +430,7 @@ export const READING_RULES: ReadingRule[] = [
     },
     evidence: (a) => [
       ...groupEvidence(a, 2),
-      { label: '正財・偏財の数', detail: `正財 ${godCounts(a)[5]}・偏財 ${godCounts(a)[4]}（天干と地支の本気）` },
+      { label: '正財・偏財の数', detail: `正財 ${godCounts(a)[5]}・偏財 ${godCounts(a)[4]}（天干と地支の蔵干）` },
     ],
   },
   {

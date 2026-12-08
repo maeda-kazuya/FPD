@@ -55,7 +55,7 @@ export const jstStandardWall = (utcMs: number) => wallFromMs(utcMs + JST_OFFSET)
 
 const geocenter = new Observer(0, 0, 0)
 
-/** 均時差（分）。視太陽時 − 平均太陽時 */
+/** 均時差（分）。視太陽時 − 平均太陽時（命式の計算には使わない。解説と検証用） */
 export function equationOfTimeMinutes(utcMs: number): number {
   const date = new Date(utcMs)
   const sun = Equator(Body.Sun, date, geocenter, true, true)
@@ -65,9 +65,12 @@ export function equationOfTimeMinutes(utcMs: number): number {
   return ((((hours + 12) % 24) + 24) % 24 - 12) * 60
 }
 
-/** 東経 longitude の地点での真太陽時（視太陽時）の壁時計 */
-export function trueSolarWall(utcMs: number, longitude: number): WallTime {
-  const shift = (longitude / 15) * HOUR + equationOfTimeMinutes(utcMs) * MINUTE
+/**
+ * 東経 longitude の地点の地方時（地方平均時）の壁時計。
+ * 日本で一般的な方式に合わせ、経度差だけを補正し、均時差は加えない。
+ */
+export function localMeanWall(utcMs: number, longitude: number): WallTime {
+  const shift = (longitude / 15) * HOUR
   return wallFromMs(Math.round((utcMs + shift) / MINUTE) * MINUTE)
 }
 

@@ -148,16 +148,16 @@ export function PersonFields({ value, onChange, showGender = true }: Props) {
               </select>
             </div>
             <p className="hint sm:col-span-2">
-              出生地を選ぶと、経度と均時差から「真太陽時」に補正して時柱を求めます。
+              出生地を選ぶと、明石（東経 135°）との経度差で「地方時」に補正して日柱・時柱を求めます（東京なら約 +19 分）。
             </p>
             <label className="flex cursor-pointer items-center gap-2 text-xs text-mute sm:col-span-2">
               <input
                 type="checkbox"
                 className="size-4 accent-gold-400"
-                checked={value.midnight}
-                onChange={(e) => set('midnight', e.target.checked)}
+                checked={value.late}
+                onChange={(e) => set('late', e.target.checked)}
               />
-              日の切り替わりを 0 時にする（既定は 23 時＝子の刻から翌日）
+              23 時（子の刻）から翌日の日柱にする（既定は暦どおり 0 時で切り替え）
             </label>
           </div>
         )}

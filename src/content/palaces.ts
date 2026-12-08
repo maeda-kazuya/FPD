@@ -9,7 +9,7 @@ export const PALACE_LABELS: Record<PillarKey, { name: string; area: string }> = 
 
 /**
  * 宮位 × 通変星の短文。添字は通変星の順。
- * 年柱・月柱・時柱は天干の星、日柱は日支（配偶者宮）の蔵干本気の星で読む
+ * 年柱・月柱・時柱は天干の星、日柱は日支（配偶者宮）の蔵干の星で読む
  */
 export const PALACE_TEXTS: Record<PillarKey, string[]> = {
   year: [

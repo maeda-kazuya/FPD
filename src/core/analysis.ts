@@ -1,4 +1,4 @@
-import { branchElement, mod, stemElement, tenGod } from './constants'
+import { BRANCHES, STEMS, TEN_GODS, branchElement, hiddenRole, hiddenWeights, mod, stemElement, tenGod } from './constants'
 import { elementShares } from './elements'
 import { branchRelations, isStemCombine } from './relations'
 import type { BranchRelation } from './relations'
@@ -28,8 +28,6 @@ export const presentPillars = (chart: Chart) =>
 
 // ---------------------------------------------------------------- 資質の 5 軸
 
-const HIDDEN_WEIGHTS: Record<number, number[]> = { 1: [1], 2: [0.3, 0.7], 3: [0.2, 0.3, 0.5] }
-
 export interface GodBalance {
   /** グループごとの点数 */
   scores: number[]
@@ -46,7 +44,7 @@ export function godBalanceOf(chart: Chart): GodBalance {
   const scores = [0, 0, 0, 0, 0]
   for (const [key, pillar] of presentPillars(chart)) {
     if (key !== 'day') scores[godGroup(tenGod(chart.dayStem, pillar.stem))] += 1
-    const weights = HIDDEN_WEIGHTS[pillar.hidden.length]
+    const weights = hiddenWeights(pillar.branch)
     const factor = key === 'month' ? 1.5 : 1
     pillar.hidden.forEach((stem, i) => {
       scores[godGroup(tenGod(chart.dayStem, stem))] += weights[i] * factor
@@ -73,37 +71,28 @@ export const PATTERN_NAMES = [
   '建禄格', '月刃格', '食神格', '傷官格', '偏財格', '正財格', '偏官格', '正官格', '偏印格', '印綬格',
 ] as const
 
-const HIDDEN_ROLE = ['余気', '中気', '本気']
-
-/** 月支の蔵干のうち、天干に透っているもの（本気 → 中気 → 余気の順）で格を決める。なければ本気 */
+/** 格局は中心星（月支の、節入りからの日数で選んだ蔵干の通変星）で決める */
 export function patternOf(chart: Chart): Pattern {
   const month = chart.pillars.month
   const heavenly = presentPillars(chart)
     .filter(([key]) => key !== 'day')
     .map(([, p]) => p.stem)
-  const hidden = month.hidden
-  const roleOf = (i: number) => HIDDEN_ROLE[HIDDEN_ROLE.length - hidden.length + i]
-  let chosen = hidden.length - 1
-  let revealed = false
-  for (let i = hidden.length - 1; i >= 0; i--) {
-    if (heavenly.includes(hidden[i])) {
-      chosen = i
-      revealed = true
-      break
-    }
-  }
-  const stem = hidden[chosen]
+  const stem = month.active
+  const revealed = heavenly.includes(stem)
   const kind = tenGod(chart.dayStem, stem)
+  const days = Math.floor(chart.zokan.elapsedDays) + 1
   return {
     kind,
     stem,
     revealed,
     evidence: [
       {
-        label: `月支の蔵干（${roleOf(chosen)}）`,
-        detail: revealed
-          ? `天干にも現れている干を優先し、日干から見た通変星で格を決めました（${PATTERN_NAMES[kind]}）`
-          : `天干に現れている蔵干がないため、本気で格を決めました（${PATTERN_NAMES[kind]}）`,
+        label: `月支 ${BRANCHES[month.branch]} の蔵干（${hiddenRole(month.branch, month.activeIndex)}）${STEMS[stem]}`,
+        detail: `${chart.zokan.setsuName}の節入りから ${days} 日目の生まれのため、この蔵干が月を司ります。日干 ${STEMS[chart.dayStem]} から見て ${TEN_GODS[kind]} → ${PATTERN_NAMES[kind]}`,
+      },
+      {
+        label: revealed ? '透干あり' : '透干なし',
+        detail: revealed ? `${STEMS[stem]} が天干にも現れていて、格の力が強く出ます` : `${STEMS[stem]} は天干には現れていません`,
       },
     ],
   }

@@ -11,7 +11,7 @@ export interface PersonDraft {
   time: string
   pref: string
   gender: '' | Gender
-  midnight: boolean
+  late: boolean
 }
 
 export const emptyDraft: PersonDraft = {
@@ -23,7 +23,7 @@ export const emptyDraft: PersonDraft = {
   time: '12:00',
   pref: '',
   gender: '',
-  midnight: false,
+  late: false,
 }
 
 export function draftFromPerson(person: Person | null): PersonDraft {
@@ -38,7 +38,7 @@ export function draftFromPerson(person: Person | null): PersonDraft {
     time: person.time ?? '12:00',
     pref: person.pref ? String(person.pref) : '',
     gender: person.gender ?? '',
-    midnight: Boolean(person.midnight),
+    late: Boolean(person.late),
   }
 }
 
@@ -53,6 +53,6 @@ export function personFromDraft(draft: PersonDraft): Person | null {
     if (draft.pref) person.pref = Number(draft.pref)
   }
   if (draft.gender) person.gender = draft.gender
-  if (draft.midnight) person.midnight = true
+  if (draft.late) person.late = true
   return person
 }
